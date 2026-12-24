@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net$(BundledNETCoreAppTargetFrameworkVersion)</TargetFramework>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Nullable>disable</Nullable>
+    <PathMap>$(MSBuildProjectDirectory)=/src</PathMap>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Program.cs;../src/StandInMap.cs;../src/WorldRewriter.cs" />
+    <GameReference Include="UnityEngine.CoreModule;Timberborn.Coordinates;Timberborn.SerializationSystem;Timberborn.Versioning;Timberborn.WorldSerialization" />
+    <Reference Include="@(GameReference)" HintPath="$(TimberbornManagedDirectory)/%(Identity).dll" Private="false" />
+  </ItemGroup>
+</Project>

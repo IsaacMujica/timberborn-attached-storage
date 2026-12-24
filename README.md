@@ -110,7 +110,11 @@ pwsh -File scripts/Build-Package.ps1 -GamePath "<your Timberborn folder>"
 
 If Harmony is not in the same Steam library as the game, add `-HarmonyPath "<folder>"`.
 
-The published package also has a second DLL that makes saves load after the mod is removed. Its source is not in this repository yet, so a package you build here lacks that protection: removing it can leave your save with missing buildings.
+The published package also has a second DLL that makes saves load after the mod is removed. Build it with the script below and copy `safe-removal/.build/dlls/TimberbornAttachedStorage.SafeRemoval.dll` next to the `manifest.json` of your package. Without it, removing the mod can leave your save with missing buildings. [How safe removal works](safe-removal/README.md).
+
+```powershell
+pwsh -File safe-removal/tools/Build-SafeRemoval.ps1 -GamePath "<your Timberborn folder>"
+```
 
 ## Report a problem
 
