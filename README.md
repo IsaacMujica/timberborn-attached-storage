@@ -130,4 +130,5 @@ Post in the Discussions tab of the [Workshop page](https://steamcommunity.com/sh
 
 - Version described: 0.4.3.1. The version history is in the Workshop page's Change Notes.
 - Made with the help of AI: AI tools were used to write, test and document this mod.
+- Licence: [MIT](LICENSE). You may reuse and change this code if you keep the copyright notice. It covers this repository only, not the game or other mods.
 - This is a fan-made mod. It is not made or endorsed by Mechanistry.
