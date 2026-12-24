@@ -1,0 +1,363 @@
+using System.Collections.Generic;
+using Bindito.Core;
+using Timberborn.BaseComponentSystem;
+using Timberborn.BlockSystem;
+using Timberborn.EntitySystem;
+using Timberborn.Goods;
+using Timberborn.InventorySystem;
+using Timberborn.Persistence;
+using Timberborn.Stockpiles;
+using Timberborn.TemplateSystem;
+using Timberborn.TickSystem;
+using Timberborn.WorldPersistence;
+using UnityEngine;
+
+namespace TimberbornAttachedStorage
+{
+    /// <summary>
+    /// Added to every storage (stock or modded Stockpile). When the storage touches a finished building on a side, the top
+    /// or the bottom, it tops up that building's input inventories straight from its own stock, so the storage works as extra
+    /// building storage. Only unreserved stock moves, and only into unreserved capacity, so hauler reservations stay valid.
+    /// "Share" off: while attached, the storage is not a public output, so haulers fill it but cannot take its goods away.
+    /// Fill through the building: while attached, each input good the storage can hold gets the storage's
+    /// capacity added to the building's own inventory, so haulers and beavers deliver to the building itself; the storage stops
+    /// taking deliveries of its own and only hands over what it already holds. Undone on detach, supply off or deletion.
+    /// Opt-in: a storage only attaches when the player ticks "Attach to touching building", or by itself
+    /// when its entrance faces a building that takes one of its goods (it can't be reached any other way). The player's
+    /// choice always wins over the automatic one.
+    /// Main thread only (Tick), like the game's inventory code.
+    /// </summary>
+    public sealed class AttachedSupply : TickableComponent, IAwakableComponent, IPersistentEntity, IDeletableEntity, IAttachedPart
+    {
+        private static readonly ComponentKey SaveKey = new ComponentKey("AttachedSupply");
+        // "Attach" replaces the 0.3 "Supply" key, which was on by default; old saves start from the new default.
+        private static readonly PropertyKey<bool> AttachKey = new PropertyKey<bool>("Attach");
+        private static readonly PropertyKey<bool> ShareKey = new PropertyKey<bool>("Share");
+        private static readonly Vector3Int[] Sides =
+        {
+            new Vector3Int(1, 0, 0), new Vector3Int(-1, 0, 0), new Vector3Int(0, 1, 0),
+            new Vector3Int(0, -1, 0), new Vector3Int(0, 0, 1), new Vector3Int(0, 0, -1),
+        };
+        // The setter is private (set by the game's inventory initializer); null if a game update renames it, and then the
+        // storage simply stays shared.
+        private static readonly System.Reflection.MethodInfo SetPublicOutput =
+            typeof(Inventory).GetProperty(nameof(Inventory.PublicOutput))?.GetSetMethod(true);
+        private const System.Reflection.BindingFlags Private =
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+        private static readonly System.Reflection.MethodInfo SetPublicInput =
+            typeof(Inventory).GetProperty(nameof(Inventory.PublicInput))?.GetSetMethod(true);
+        private static readonly System.Reflection.MethodInfo SetCapacity =
+            typeof(Inventory).GetProperty(nameof(Inventory.Capacity))?.GetSetMethod(true);
+        private static readonly System.Reflection.FieldInfo AllowedGoodsField = typeof(Inventory).GetField("_allowedGoods", Private);
+        private static readonly System.Reflection.FieldInfo StorableGoodsField =
+            typeof(StorableGoodRegistry).GetField("_storableGoods", Private);
+        private static bool CanExtend => SetCapacity != null && AllowedGoodsField != null && StorableGoodsField != null;
+        private const int ScanEveryTicks = 25;
+        // Fast scan: safety rescan for changes no event reports (a building's inventory turned on or off).
+        private const int SlowScanEveryTicks = 250;
+        private const int MoveEveryTicks = 5;
+
+        private readonly List<Inventory> _targets = new List<Inventory>();
+        private readonly HashSet<Vector3Int> _own = new HashSet<Vector3Int>();
+        private readonly List<GoodAmount> _stock = new List<GoodAmount>();
+        // building inventory -> (good, capacity added); what Shrink must give back
+        private readonly Dictionary<Inventory, List<GoodAmount>> _extended = new Dictionary<Inventory, List<GoodAmount>>();
+        private readonly List<Inventory> _gone = new List<Inventory>();
+        // Every neighbour inventory, enabled or not: switching one on or off marks this storage for a rescan.
+        private readonly HashSet<Inventory> _watched = new HashSet<Inventory>();
+        private readonly HashSet<Inventory> _seen = new HashSet<Inventory>();
+        private IBlockService _blockService;
+        private AttachedSupplySettings _settings;
+        private AttachedStorageRegistry _registry;
+        private string _rowLabel;
+        private Stockpile _stockpile;
+        private BlockObject _blockObject;
+        private bool? _shareOverride;
+        private bool? _attachOverride;
+        private bool _entranceFaces;
+        private bool _matching;
+        private int _tick;
+        private bool _leftToAttachedStorage;
+        private int _lastLoggedCount = -1;
+        private bool _dirty = true;
+        private static int _stagger;
+        private static int _moveLogs;
+
+        public bool SupplyEnabled => _attachOverride ?? (_entranceFaces || _settings.AttachByDefault);
+        public bool EntranceFaces => _entranceFaces;
+        /// <summary>True when a touching building takes a good this storage can hold.</summary>
+        public bool HasMatchingBuilding => _matching;
+        public bool Share => _shareOverride ?? _settings.ShareByDefault;
+        public int AttachedCount => _targets.Count;
+        public int ExtendedCount => _extended.Count;
+        public int ExtraCapacity => _stockpile?.Inventory?.Capacity ?? 0;
+        public int MovedTotal { get; private set; }
+        public bool LeftToAttachedStorage => _leftToAttachedStorage;
+        public string RowLabel => _rowLabel ?? (_rowLabel = AttachedStorageRules.PlainLabel(GetComponent<TemplateSpec>()?.TemplateName)
+                                                              + " (" + AttachedStorageRules.Dimensions(_blockObject) + ")");
+
+        public IReadOnlyList<GoodAmount> AddedTo(Inventory host) =>
+            _extended.TryGetValue(host, out var added) ? added : (IReadOnlyList<GoodAmount>)System.Array.Empty<GoodAmount>();
+
+        [Inject]
+        public void InjectDependencies(IBlockService blockService, AttachedSupplySettings settings, AttachedStorageRegistry registry)
+        {
+            _blockService = blockService;
+            _settings = settings;
+            _registry = registry;
+        }
+
+        public void Awake()
+        {
+            _stockpile = GetComponent<Stockpile>();
+            _blockObject = GetComponent<BlockObject>();
+            // The built-in attached storages are handled by AttachedStorage, not here.
+            _tick = _stagger++ % SlowScanEveryTicks; // spread the safety rescans over ticks
+            _leftToAttachedStorage = AttachedStorageRules.IsAttachedStorage(_blockObject); // name list or AttachedStorageSpec
+        }
+
+        /// <summary>Something next to this storage was built, finished or removed: look again on the next tick.</summary>
+        public void MarkDirty() => _dirty = true;
+
+        public void SetSupply(bool value)
+        {
+            _attachOverride = value;
+            UpdateExtensions();
+            ApplyShare();
+        }
+
+        public void SetShare(bool value)
+        {
+            _shareOverride = value;
+            ApplyShare();
+        }
+
+        public override void Tick()
+        {
+            if (_leftToAttachedStorage) return;
+            var inventory = _stockpile.Inventory;
+            if (!_blockObject.IsFinished || inventory == null || !inventory.Enabled) return;
+            var scan = _settings.FastScan ? _dirty || _tick % SlowScanEveryTicks == 0 : _tick % ScanEveryTicks == 0;
+            _tick++;
+            if (scan)
+            {
+                _dirty = false;
+                Rescan();
+                UpdateExtensions();
+                ApplyShare();
+                if (_targets.Count != _lastLoggedCount)
+                {
+                    _lastLoggedCount = _targets.Count;
+                    Debug.Log("[AttachedSupply] Storage at " + _blockObject.Coordinates + " touches " + _targets.Count
+                        + " input inventories; entrance faces " + _entranceFaces + ", supply " + SupplyEnabled + ", share " + Share + ", public output "
+                        + _stockpile.Inventory.PublicOutput);
+                }
+            }
+            if (SupplyEnabled && _targets.Count > 0 && _tick % MoveEveryTicks == 0) Move(inventory);
+        }
+
+        private void Rescan()
+        {
+            _targets.Clear();
+            _own.Clear();
+            _seen.Clear();
+            _matching = false;
+            _entranceFaces = false;
+            // The entrance block and its doorstep: whichever lies outside this storage is the tile it faces.
+            var entrance = _blockObject.HasEntrance ? _blockObject.PositionedEntrance : null;
+            foreach (var c in _blockObject.PositionedBlocks.GetOccupiedCoordinates()) _own.Add(c);
+            foreach (var c in _own)
+            {
+                foreach (var side in Sides)
+                {
+                    var n = c + side;
+                    if (_own.Contains(n)) continue;
+                    foreach (var other in _blockService.GetObjectsAt(n))
+                    {
+                        if (other == _blockObject || !other.IsFinished) continue;
+                        if (other.GetComponent<Stockpile>() != null) continue; // storage never feeds storage
+                        var inventories = other.GetComponent<Inventories>();
+                        if (inventories == null) continue;
+                        foreach (var any in inventories.AllInventories) _seen.Add(any);
+                        foreach (var inventory in inventories.EnabledInventories)
+                        {
+                            if (!inventory.IsInput || _targets.Contains(inventory)) continue;
+                            _targets.Add(inventory);
+                            if (!Matches(inventory)) continue;
+                            _matching = true;
+                            if (entrance != null && (n == entrance.Coordinates || n == entrance.DoorstepCoordinates)) _entranceFaces = true;
+                        }
+                    }
+                }
+            }
+            Watch(_seen);
+        }
+
+        private void Watch(HashSet<Inventory> now)
+        {
+            _gone.Clear();
+            foreach (var inventory in _watched) if (!now.Contains(inventory)) _gone.Add(inventory);
+            foreach (var inventory in _gone)
+            {
+                _watched.Remove(inventory);
+                inventory.InventoryEnabled -= OnNeighbourSwitched;
+                inventory.InventoryDisabled -= OnNeighbourSwitched;
+            }
+            foreach (var inventory in now)
+            {
+                if (!_watched.Add(inventory)) continue;
+                inventory.InventoryEnabled += OnNeighbourSwitched;
+                inventory.InventoryDisabled += OnNeighbourSwitched;
+            }
+        }
+
+        private void OnNeighbourSwitched(object sender, System.EventArgs e) => _dirty = true;
+
+        private void ApplyShare()
+        {
+            var inventory = _stockpile.Inventory;
+            if (inventory == null || !inventory.Enabled || SetPublicOutput == null) return;
+            var publicOutput = !(SupplyEnabled && _targets.Count > 0 && !Share);
+            // While the building holds the extra capacity, deliveries go to the building, not to this storage.
+            var publicInput = _extended.Count == 0 || SetPublicInput == null;
+            if (inventory.PublicOutput == publicOutput && inventory.PublicInput == publicInput) return;
+            // The district registry reads PublicOutput/PublicInput when the inventory is (un)registered, so re-register around the change.
+            inventory.Disable();
+            SetPublicOutput.Invoke(inventory, new object[] { publicOutput });
+            SetPublicInput?.Invoke(inventory, new object[] { publicInput });
+            inventory.Enable();
+        }
+
+        private void UpdateExtensions()
+        {
+            _gone.Clear();
+            foreach (var target in _extended.Keys)
+            {
+                if (!SupplyEnabled || !_targets.Contains(target)) _gone.Add(target);
+            }
+            foreach (var target in _gone) Shrink(target);
+            if (!SupplyEnabled || !CanExtend) return;
+            foreach (var target in _targets)
+            {
+                if (!_extended.ContainsKey(target)) Extend(target);
+            }
+        }
+
+        private void Extend(Inventory target)
+        {
+            var storage = _stockpile.Inventory;
+            var added = new List<GoodAmount>();
+            foreach (var allowed in target.AllowedGoods)
+            {
+                var good = allowed.StorableGood.GoodId;
+                if (!target.Takes(good) || !Holds(storage, good)) continue;
+                added.Add(new GoodAmount(good, storage.Capacity));
+            }
+            _extended[target] = added; // remembered even when empty, so the building is not rescanned every time
+            if (added.Count == 0) return;
+            Change(target, added, 1);
+            _registry.Add(target, this);
+            Debug.Log("[AttachedSupply] Storage at " + _blockObject.Coordinates + " adds " + storage.Capacity + " capacity for "
+                + added.Count + " good(s) to " + target.ComponentName + " at " + target.GetComponent<BlockObject>()?.Coordinates);
+        }
+
+        private void Shrink(Inventory target)
+        {
+            var added = _extended[target];
+            _extended.Remove(target);
+            _registry.Remove(target, this);
+            if (added.Count > 0 && target != null) Change(target, added, -1);
+        }
+
+        private bool Matches(Inventory target)
+        {
+            foreach (var allowed in target.AllowedGoods)
+            {
+                var good = allowed.StorableGood.GoodId;
+                if (target.Takes(good) && Holds(_stockpile.Inventory, good)) return true;
+            }
+            return false;
+        }
+
+        private static bool Holds(Inventory storage, string good)
+        {
+            foreach (var allowed in storage.AllowedGoods)
+            {
+                if (allowed.StorableGood.GoodId == good) return true;
+            }
+            return false;
+        }
+
+        // Adds (sign 1) or removes (sign -1) the amounts from the building's per-good limits and its total capacity.
+        private static void Change(Inventory target, List<GoodAmount> amounts, int sign)
+        {
+            var registry = AllowedGoodsField.GetValue(target);
+            var list = (System.Collections.IList)StorableGoodsField.GetValue(registry);
+            var total = 0;
+            foreach (var amount in amounts)
+            {
+                for (var i = 0; i < list.Count; i++)
+                {
+                    var entry = (StorableGoodAmount)list[i];
+                    if (entry.StorableGood.GoodId != amount.GoodId) continue;
+                    list[i] = new StorableGoodAmount(entry.StorableGood, Mathf.Max(0, entry.Amount + sign * amount.Amount));
+                    total += amount.Amount;
+                    break;
+                }
+            }
+            SetCapacity.Invoke(target, new object[] { Mathf.Max(0, target.Capacity + sign * total) });
+        }
+
+        public void DeleteEntity()
+        {
+            _seen.Clear();
+            Watch(_seen);
+            _gone.Clear();
+            _gone.AddRange(_extended.Keys);
+            foreach (var target in _gone) Shrink(target);
+        }
+
+        private void Move(Inventory source)
+        {
+            _stock.Clear();
+            _stock.AddRange(source.Stock);
+            foreach (var good in _stock)
+            {
+                var available = source.UnreservedAmountInStock(good.GoodId);
+                foreach (var target in _targets)
+                {
+                    if (available <= 0) break;
+                    if (!target.Enabled || !target.Takes(good.GoodId)) continue;
+                    var amount = Mathf.Min(available, target.UnreservedCapacity(good.GoodId));
+                    if (amount <= 0) continue;
+                    var moved = new GoodAmount(good.GoodId, amount);
+                    source.TakeExisting(moved);
+                    target.GiveExisting(moved);
+                    available -= amount;
+                    MovedTotal += amount;
+                    if (_moveLogs < 50)
+                    {
+                        _moveLogs++;
+                        Debug.Log("[AttachedSupply] Moved " + amount + " " + good.GoodId + " from storage at "
+                            + _blockObject.Coordinates + " to " + target.ComponentName + " at "
+                            + target.GetComponent<BlockObject>()?.Coordinates);
+                    }
+                }
+            }
+        }
+
+        public void Save(IEntitySaver entitySaver)
+        {
+            var saver = entitySaver.GetComponent(SaveKey);
+            if (_attachOverride.HasValue) saver.Set(AttachKey, _attachOverride.Value);
+            if (_shareOverride.HasValue) saver.Set(ShareKey, _shareOverride.Value);
+        }
+
+        public void Load(IEntityLoader entityLoader)
+        {
+            if (!entityLoader.TryGetComponent(SaveKey, out var loader)) return;
+            if (loader.Has(AttachKey)) _attachOverride = loader.Get(AttachKey);
+            if (loader.Has(ShareKey)) _shareOverride = loader.Get(ShareKey);
+        }
+    }
+}

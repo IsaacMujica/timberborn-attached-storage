@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Game DLLs are referenced in place (Private=false); nothing from the game is copied into this repo or the package. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <Version>0.4.3.1</Version>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Nullable>disable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <RootNamespace>TimberbornAttachedStorage</RootNamespace>
+    <AssemblyName>TimberbornAttachedStorage</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <!-- Keeps the build folder of this PC out of the published DLL. -->
+    <PathMap>$(MSBuildProjectDirectory)=/src</PathMap>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="src/**/*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <GameReference Include="UnityEngine.CoreModule;UnityEngine.UIElementsModule;Bindito.Core;Timberborn.BaseComponentSystem;Timberborn.EntitySystem;Timberborn.InventorySystem;Timberborn.Stockpiles;Timberborn.BlockSystem;Timberborn.Goods;Timberborn.Common;Timberborn.TickSystem;Timberborn.Persistence;Timberborn.WorldPersistence;Timberborn.TemplateInstantiation;Timberborn.EntityPanelSystem;Timberborn.CoreUI;Timberborn.SingletonSystem;Timberborn.SettingsSystem;Timberborn.TemplateSystem;Timberborn.ModManagerScene;Timberborn.Hauling;Timberborn.BuildingsReachability;Timberborn.GameDistricts;Timberborn.BlueprintSystem;Timberborn.Localization;Timberborn.LocalizationSerialization;System.Collections.Immutable" />
+    <Reference Include="@(GameReference)" HintPath="$(TimberbornManagedDirectory)/%(Identity).dll" Private="false" />
+    <Reference Include="0Harmony" HintPath="$(TimberbornHarmonyDirectory)/0Harmony.dll" Private="false" />
+  </ItemGroup>
+</Project>

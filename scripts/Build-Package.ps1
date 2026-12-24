@@ -1,0 +1,62 @@
+#requires -Version 7.0
+# Builds the mod offline against the installed game and stages it in staging/ (never the Mods folder).
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)]
+    [string]$GamePath,
+    [string]$HarmonyPath
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+$name = 'TimberbornAttachedStorage'
+$project = Join-Path $root "$name.csproj"
+$game = (Resolve-Path -LiteralPath $GamePath).Path
+$managed = (Resolve-Path -LiteralPath (Join-Path $game 'Timberborn_Data/Managed')).Path
+$gameVersion = (Get-Content -LiteralPath (Join-Path $game 'Timberborn_Data/StreamingAssets/VersionNumbers.json') -Raw | ConvertFrom-Json).CurrentVersion
+if (!$HarmonyPath) {
+    $HarmonyPath = Join-Path (Split-Path -Parent (Split-Path -Parent $game)) 'workshop/content/1062090/3284904751'
+}
+$harmony = (Resolve-Path -LiteralPath $HarmonyPath).Path
+$harmonyManifest = Get-Content -LiteralPath (Join-Path $harmony 'manifest.json') -Raw | ConvertFrom-Json
+if ($harmonyManifest.Id -ne 'Harmony' -or [version]$harmonyManifest.Version -lt [version]'2.4.1') {
+    throw 'Build requires Harmony 2.4.1 or later.'
+}
+
+$run = Join-Path $root ".build/$([guid]::NewGuid().ToString('N'))"
+$compiled = Join-Path $run 'compiled'
+$nugetConfig = Join-Path $run 'NuGet.Config'
+$null = New-Item -ItemType Directory -Path $run
+Set-Content -LiteralPath $nugetConfig -Encoding utf8 -Value '<configuration><packageSources><clear /></packageSources></configuration>'
+$dotnet = (Get-Command dotnet.exe -CommandType Application -ErrorAction Stop).Source
+$projectArgs = @($project, '--artifacts-path', (Join-Path $run 'dotnet'), "-p:TimberbornManagedDirectory=$managed", "-p:TimberbornHarmonyDirectory=$harmony")
+$env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
+& $dotnet restore @projectArgs --configfile $nugetConfig -p:NuGetAudit=false
+if ($LASTEXITCODE -ne 0) { throw "Offline restore failed ($LASTEXITCODE)" }
+& $dotnet build @projectArgs --no-restore --configuration Release --output $compiled
+if ($LASTEXITCODE -ne 0) { throw "Build failed ($LASTEXITCODE)" }
+
+$package = Join-Path $root "staging/$name"
+if (Test-Path -LiteralPath $package) { Remove-Item -LiteralPath $package -Recurse -Force }
+$null = New-Item -ItemType Directory -Path $package
+Copy-Item -Path (Join-Path $root 'mod/*') -Destination $package -Recurse
+$dll = Join-Path $package "$name.dll"
+Copy-Item -LiteralPath (Join-Path $compiled "$name.dll") -Destination $dll
+
+# Offline checks: manifest fields and versions against the installed game.
+$manifest = Get-Content -LiteralPath (Join-Path $package 'manifest.json') -Raw | ConvertFrom-Json -AsHashtable
+foreach ($key in 'Name', 'Version', 'Id', 'MinimumGameVersion', 'Description', 'RequiredMods', 'OptionalMods') {
+    if (-not $manifest.Contains($key)) { throw "Missing manifest field: $key" }
+}
+if ([version]$manifest.Version -ne [Reflection.AssemblyName]::GetAssemblyName($dll).Version) { throw 'Assembly and manifest versions differ.' }
+if ([version]$gameVersion -lt [version]$manifest.MinimumGameVersion) { throw "Installed game $gameVersion is older than MinimumGameVersion." }
+
+# Every building must flip with F like stock flippable buildings.
+$notFlippable = Get-ChildItem -LiteralPath (Join-Path $package 'Buildings') -Recurse -Filter '*.blueprint.json' |
+    Where-Object { (Get-Content -LiteralPath $_.FullName -Raw) -notmatch '"Flippable"\s*:\s*true' }
+if ($notFlippable) { throw "Not flippable: $($notFlippable.Name -join ', ')" }
+
+"Staged $package (game $gameVersion)"
+
+

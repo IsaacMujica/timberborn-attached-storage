@@ -1,0 +1,14 @@
+{
+  "Name": "Attached Storage",
+  "Version": "0.4.3.1",
+  "Id": "LocalAI.TimberbornAttachedStorage",
+  "MinimumGameVersion": "1.1.2.9",
+  "Description": "Storage that adds room only to the building it touches. Adds 37 attached storage buildings (cisterns, side, roof and supply tanks, supply shed, crates, pallets, racks, larder, bin, and tanks, crates and racks in 8 sizes): they must be placed touching a building that takes their good, have no entrance, and are filled through the building's entrance. Base game tanks, warehouses and piles attach when you tick 'Attach to touching building' or face their entrance to the building. The building window shows one row per storage and a Total row.",
+  "RequiredMods": [
+    {
+      "Id": "Harmony",
+      "MinimumVersion": "2.4.1"
+    }
+  ],
+  "OptionalMods": []
+}

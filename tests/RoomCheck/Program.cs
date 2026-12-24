@@ -1,0 +1,35 @@
+using TimberbornAttachedStorage;
+
+var fails = 0;
+void Check(bool ok, string what) { Console.WriteLine((ok ? "ok   " : "FAIL ") + what); if (!ok) fails++; }
+
+Check(AttachedRoomMath.WithRoom(20, 30, 50) == 50, "Grill: recipe 20 + one crate 30 = 50");
+Check(AttachedRoomMath.WithRoom(20, 60, 80) == 80, "two crates: 80");
+Check(AttachedRoomMath.WithRoom(0, 30, 30) == 0, "good not in the current recipe stays 0");
+Check(AttachedRoomMath.WithRoom(20, 0, 20) == 20, "no attachment: recipe amount (stock)");
+Check(AttachedRoomMath.WithRoom(50, 30, 50) == 50, "another mod already added the room: not counted twice");
+Check(AttachedRoomMath.WithRoom(20, 30, 10) == 20, "storable below recipe never lowers the recipe amount");
+// Shares: 60 own room, two crates of 270 and 30 (limit 360).
+Check(AttachedRoomMath.Held(360, 360, 300, 0, 270) == 270 && AttachedRoomMath.Held(360, 360, 300, 270, 30) == 30, "full building: both crates full");
+Check(AttachedRoomMath.Held(100, 360, 300, 0, 270) == 40 && AttachedRoomMath.Held(100, 360, 300, 270, 30) == 0, "building fills first, then the first crate");
+Check(AttachedRoomMath.Held(50, 360, 300, 0, 270) == 0, "below the building's own room: crate 0, not negative");
+Check(AttachedRoomMath.BaseLimit(0, 270) == 0 && AttachedRoomMath.Held(270, 0, 270, 0, 270) == 270, "recipe switched: own part 0, crate keeps its 270");
+// Game members the patch needs (pass the game's Managed folder).
+if (args.Length > 0)
+{
+    var ctx = new System.Runtime.Loader.AssemblyLoadContext("game", true);
+    ctx.Resolving += (c, n) => { var f = Path.Combine(args[0], n.Name + ".dll"); return File.Exists(f) ? c.LoadFromAssemblyPath(f) : null; };
+    const System.Reflection.BindingFlags F = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic;
+    var ws = ctx.LoadFromAssemblyPath(Path.Combine(args[0], "Timberborn.Workshops.dll"));
+    var inv = ctx.LoadFromAssemblyPath(Path.Combine(args[0], "Timberborn.InventorySystem.dll"));
+    var m = ws.GetType("Timberborn.Workshops.RecipeGoodDisallower")?.GetMethod("AllowedAmount", F, new[] { typeof(string) });
+    Check(m != null && m.ReturnType == typeof(int) && m.GetParameters()[0].Name == "goodId", "RecipeGoodDisallower.AllowedAmount(string goodId) : int");
+    var ui = ctx.LoadFromAssemblyPath(Path.Combine(args[0], "Timberborn.StockpilesUI.dll")).GetType("Timberborn.StockpilesUI.StockpileInventoryFragment");
+    Check(ui?.GetMethod("UpdateFragment", F) != null && ui.GetField("_inventory", F)?.FieldType.Name == "Inventory"
+        && ui.GetField("_capacityAmount", F)?.FieldType.Name == "Label" && ui.GetField("_progressBar", F)?.FieldType.FullName == "Timberborn.CoreUI.ProgressBar",
+        "StockpileInventoryFragment: UpdateFragment, _inventory, _capacityAmount, _progressBar");
+    var fld = inv.GetType("Timberborn.InventorySystem.Inventory")?.GetField("_goodDisallower", F);
+    Check(fld?.FieldType.Name == "IGoodDisallower", "Inventory._goodDisallower : IGoodDisallower");
+}
+Console.WriteLine(fails == 0 ? "all passed" : fails + " failed");
+return fails == 0 ? 0 : 1;

@@ -1,0 +1,129 @@
+# Attached Storage
+
+Attached Storage is a Timberborn mod with storage that adds room only to the building it touches. Put a tank, crate or rack against a workshop or leisure building and it becomes that building's own extra storage.
+
+[Steam Workshop page](https://steamcommunity.com/sharedfiles/filedetails/?id=3860053034) · [All my Timberborn mods](https://github.com/IsaacMujica/timberborn-mods)
+
+![All 37 storage buildings](screens/01-all-storage-buildings.png)
+
+## What it does for players
+
+- 37 storage buildings for Folktails and Iron Teeth that sit beside, under or on top of a building.
+- Base game tanks, warehouses and piles can attach too.
+- Storage can hold what a building takes or what it makes.
+- The building's window shows how much each attached storage holds.
+
+## Requirements
+
+- Timberborn 1.1.2.9 or newer
+- [Harmony](https://steamcommunity.com/sharedfiles/filedetails/?id=3284904751) 2.4.1 or newer
+- Decor and Leisure is optional. If you use it, use 0.30 or newer.
+- Remove the older Attached Supply mod first. This mod replaces it and keeps its per-storage choices for sharing with haulers.
+
+**Removing the mod:** save once with 0.3.6 or newer, then remove the mod, and the save still loads.
+
+- Each finished storage becomes the closest base game tank, warehouse or pile, empty. The four underground storages have no match and disappear.
+- Goods in an attached storage stay with its building. Empty any storage that isn't attached to a building first, because its goods don't show while the mod is off.
+- To get the storages and their goods back, turn the mod on again and load a save made with it.
+- A save made while the mod is off, autosaves included, keeps the replacements for good. Goods left in unattached storages are gone from it.
+
+## How it works
+
+### Attaching
+
+- The mod's own storages can only be placed touching a building that takes a good they hold. On a side they need a wall, and only their flat back, the side opposite the entrance, attaches to it. Under a building they need one with no underground part. On top they need a roof.
+- Haulers don't use their own entrance. They fill them through the building's entrance, and they count as connected when the building is.
+- Base game storage attaches when **Attach to touching building** is ticked in its window, or when its entrance faces the building. It can still be unticked.
+- Storage never feeds other storage, and only finished buildings are fed. Several storages can attach to one building.
+- The mod's own storages look for their building on the first game tick after a load or after they are finished, then every 25 ticks.
+
+### Shared room
+
+- The goods live in the building's own inventory. The mod raises that inventory's limit by the storage's capacity, for each good both can hold. Goods already inside the storage are handed to the building.
+- The building fills first, then the storages in order. Each storage's window shows its own share of the stock.
+- Removing the storage or the building gives the extra room back.
+- The storage's good list shows only goods the building takes. When there is only one, it is picked automatically.
+- **Prioritized by haulers** stays in sync between the storage and its building.
+
+### Output mode
+
+With **Holds the building's products (output)** ticked, the storage raises the limit for a good the building makes instead of one it takes. The building keeps working past its own output room, and haulers collect the products through its entrance. When the option is unticked or the storage is removed, products already made stay in the building until haulers take them. The choice is saved per storage; saves from before 0.4 load in input mode.
+
+After a workshop switches recipe, a storage keeps the good the player picked, and its window says when the building isn't using that good.
+
+### Changes to the game
+
+Small Harmony patches in three places: the storage good list, the recipe stock limit of workshops, and the amount shown in an attached storage's window. Some private inventory members are set by reflection. If a game update renames them, the mod turns attaching off and writes an error to `Player.log`.
+
+## Settings
+
+The **Attached Storage settings** button in a storage window opens them.
+
+| Setting | Default | What it does |
+|---|---|---|
+| Attach storage to touching buildings | off | Default for base game storage |
+| Haulers can take goods from attached storage | off | Default for base game storage; when off, goods stay for the building |
+| Fast neighbour check | on | Base game storage looks again only when a building next to it changes |
+| Spread attached storage checks over ticks | on | Storages don't all check at the same moment; applies from the next load |
+| Building window: retry a missing row at most once a second | on | Less work while a building window is open |
+
+A storage's own checkboxes override the first two and are saved with the game.
+
+## For mod authors
+
+Any stockpile blueprint can become attached storage without a change to this mod:
+
+```json
+"AttachedStorageSpec": { "Faces": ["Side", "Top", "Under"], "Modes": ["Input", "Output"] }
+```
+
+Capacity and good type come from the stockpile itself. Empty `Faces` means all three. Empty `Modes` means Input only.
+
+A building can limit what attaches to it:
+
+```json
+"AttachedStorageHostSpec": { "MaxAttachments": 4, "AllowedFaces": ["Side", "Top"], "OutputAllowed": true }
+```
+
+A building without this spec accepts every face and output, with no limit. With it, output needs `"OutputAllowed": true`, a `MaxAttachments` of 0 means no limit, and empty `AllowedFaces` means all faces.
+
+A storage that attaches to nothing on its first check logs why, once: `[AttachedStorage] <name> at <coords> attaches to nothing: ...`.
+
+## Works with other mods
+
+- These buildings used to be part of Decor and Leisure. Use Decor and Leisure 0.30 or newer with this mod. Existing buildings in your saves keep working.
+
+## Known limitations
+
+- While a loaded save is still paused, a storage's window shows 0. It corrects itself when the game runs.
+- While an attached storage is a construction site, its good list shows every good.
+- Most in-game testing was done with Folktails. With Iron Teeth, storages were loaded, saved and shown correctly beside a workshop, but not every building was tried.
+- Some window texts and the settings window are in English only.
+
+## Build it yourself
+
+You need PowerShell 7, the .NET SDK, your own copy of Timberborn and the Harmony mod. The game's files are not included here. The build runs offline and writes to `staging/`, never to the Mods folder.
+
+```powershell
+pwsh -File scripts/Build-Package.ps1 -GamePath "<your Timberborn folder>"
+```
+
+If Harmony is not in the same Steam library as the game, add `-HarmonyPath "<folder>"`.
+
+The published package also has a second DLL that makes saves load after the mod is removed. Its source is not in this repository yet, so a package you build here lacks that protection: removing it can leave your save with missing buildings.
+
+## Report a problem
+
+Post in the Discussions tab of the [Workshop page](https://steamcommunity.com/sharedfiles/filedetails/?id=3860053034) and attach your full log:
+
+1. Close the game right after the problem happens, because the log is replaced each time the game starts.
+2. Press Win+R, paste `%USERPROFILE%\AppData\LocalLow\Mechanistry\Timberborn` and press Enter.
+3. Take `Player.log`, or `Player-prev.log` if you already restarted the game.
+4. If the game showed an error window, also take the newest zip from `Documents\Timberborn\Error reports`.
+5. Upload the files to a file host and paste the link in your post, with what you were doing and your mod list.
+
+## About
+
+- Version described: 0.4.3.1. The version history is in the Workshop page's Change Notes.
+- Made with the help of AI: AI tools were used to write, test and document this mod.
+- This is a fan-made mod. It is not made or endorsed by Mechanistry.
