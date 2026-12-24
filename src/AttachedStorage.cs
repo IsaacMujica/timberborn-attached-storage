@@ -23,7 +23,7 @@ namespace TimberbornAttachedStorage
     /// so haulers deliver through the building's own entrance. The storage itself takes no deliveries and offers nothing to
     /// haulers. Undone when the building goes away or the storage is deleted. Main thread only (Tick).
     /// </summary>
-    public sealed class AttachedStorage : TickableComponent, IAwakableComponent, IDeletableEntity, IUnconnectedBuildingBlocker, IAttachedPart, IPersistentEntity
+    public sealed class AttachedStorage : TickableComponent, IAwakableComponent, IDeletableEntity, IUnconnectedBuildingBlocker, IAttachedPart, IPersistentEntity, IPostLoadableEntity
     {
         private const System.Reflection.BindingFlags Private =
             System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
@@ -58,8 +58,35 @@ namespace TimberbornAttachedStorage
         private bool? _lastPriority;
         private string _extendedGood;
         private readonly List<string> _shared = new List<string>();
-        /// <summary>Goods its building takes that this storage can hold (empty until it touches a building).</summary>
-        public IReadOnlyList<string> SelectableGoods => _shared;
+        private readonly List<string> _planned = new List<string>();
+        /// <summary>
+        /// Goods its building takes that this storage can hold; empty when the building uses none of them, null when it touches
+        /// no building (or is not attached storage), so there is nothing to choose by. Until it is attached, for example while
+        /// either of the two is a construction site, they come from the buildings it touches now.
+        /// </summary>
+        public IReadOnlyList<string> SelectableGoods
+        {
+            get
+            {
+                if (!IsAttachedType) return null;
+                if (_shared.Count > 0) return _shared;
+                return AttachedStorageRules.PlannedGoods(_blockService, _blockObject, _output, _planned) ? _planned : null;
+            }
+        }
+
+        /// <summary>Text key that says why it adds no room to any building yet, or null once a building shares its goods.</summary>
+        public string WaitingNote
+        {
+            get
+            {
+                if (_shared.Count > 0) return null;
+                if (!AttachedStorageRules.PlannedGoods(_blockService, _blockObject, _output, _planned)) return "AttachedStorage.NoteUnbuilt";
+                if (_planned.Count > 0) return "AttachedStorage.NoteWaiting";
+                if (!CanOutput) return "AttachedStorage.NoteNoMatch";
+                AttachedStorageRules.PlannedGoods(_blockService, _blockObject, !_output, _planned);
+                return _planned.Count > 0 ? "AttachedStorage.NoteSwitch" : "AttachedStorage.NoteNoMatch";
+            }
+        }
         private BlockObject _blockObject;
         private int _tick;
         private bool _scanned;
@@ -177,18 +204,9 @@ namespace TimberbornAttachedStorage
             // The first scan comes at once (after a load or when just built); later ones are spread over ticks.
             if (_tick++ % ScanEveryTicks != 0 && _scanned) return;
             _scanned = true;
-            if (!CanExtend)
-            {
-                if (!_loggedCannotExtend) Debug.LogError("[AttachedStorage] Game inventory internals changed; attached storage disabled.");
-                _loggedCannotExtend = true;
-                return;
-            }
-            AttachedStorageRules.TouchingInputs(_blockService, _blockObject, _targets, _output);
-            SyncSelection(inventory);
+            if (!Attach(inventory)) return;
             SyncPriority();
             SyncConnection();
-            UpdateExtensions();
-            WrongSide = !AttachedToAny() && AttachedStorageRules.TouchesWithWrongSide(_blockService, _blockObject);
             CloseOwnInventory(inventory);
             if (!_reported)
             {
@@ -196,6 +214,32 @@ namespace TimberbornAttachedStorage
                 ReportIfUnattached();
             }
             HandOverStock(inventory);
+        }
+
+        /// <summary>
+        /// Attaches as soon as a save is loaded, so the windows are right while the game is still paused. Every building is
+        /// already finished and its inventories enabled here. No goods move until the first tick.
+        /// </summary>
+        public void PostLoadEntity()
+        {
+            var inventory = _stockpile?.Inventory;
+            if (IsAttachedType && _blockObject.IsFinished && inventory != null && inventory.Enabled) Attach(inventory);
+        }
+
+        // Finds the buildings it touches and gives them its room; false when a game update makes that impossible.
+        private bool Attach(Inventory inventory)
+        {
+            if (!CanExtend)
+            {
+                if (!_loggedCannotExtend) Debug.LogError("[AttachedStorage] Game inventory internals changed; attached storage disabled.");
+                _loggedCannotExtend = true;
+                return false;
+            }
+            AttachedStorageRules.TouchingInputs(_blockService, _blockObject, _targets, _output);
+            SyncSelection(inventory);
+            UpdateExtensions();
+            WrongSide = !AttachedToAny() && AttachedStorageRules.TouchesWithWrongSide(_blockService, _blockObject);
+            return true;
         }
 
         private bool AttachedToAny()

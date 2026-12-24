@@ -71,8 +71,9 @@ namespace TimberbornAttachedStorage
 
         private string Note(AttachedStorage storage)
         {
-            if (!storage.BlockObject.IsFinished) return _loc.T("AttachedStorage.NoteUnbuilt");
             if (storage.WrongSide) return _loc.T("AttachedStorage.WrongSide");
+            var waiting = storage.WaitingNote;
+            if (waiting != null) return _loc.T(waiting);
             if (storage.NeedsPick) return _loc.T("AttachedStorage.NotePick", storage.Capacity);
             if (storage.PickedGood == null) return _loc.T("AttachedStorage.NoteAny", storage.Capacity);
             var good = _goodService.GetGood(storage.PickedGood).PluralDisplayName.Value;

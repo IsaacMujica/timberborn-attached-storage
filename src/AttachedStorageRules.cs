@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Timberborn.BlockSystem;
+using Timberborn.Buildings;
 using Timberborn.InventorySystem;
 using Timberborn.Stockpiles;
 using Timberborn.TemplateSystem;
@@ -107,9 +108,12 @@ namespace TimberbornAttachedStorage
             return null;
         }
 
-        /// <summary>A building the storage can attach to: it has inventories and is not itself storage.</summary>
+        /// <summary>
+        /// A building the storage can attach to: it has inventories and is not itself storage. Piles of recovered goods and
+        /// felled trees have an inventory that gives every good, and a storage may be built over such a pile, so only buildings count.
+        /// </summary>
         public static bool IsHost(BlockObject other) =>
-            other.GetComponent<Stockpile>() == null && other.GetComponent<Inventories>() != null;
+            other.GetComponent<BuildingSpec>() != null && other.GetComponent<Stockpile>() == null && other.GetComponent<Inventories>() != null;
 
         /// <summary>Fills targets with the enabled input (or, for output, product) inventories of finished buildings touching the storage.</summary>
         public static void TouchingInputs(IBlockService blockService, BlockObject storage, List<Inventory> targets, bool output = false)
@@ -134,7 +138,7 @@ namespace TimberbornAttachedStorage
             // shortcut: if the preview has no inventory yet, only the shape is checked; the storage then adds nothing to such a host.
             var own = storage.GetComponent<Stockpile>()?.Inventory;
             if (own == null) return true;
-            foreach (var inventory in host.GetComponent<Inventories>().EnabledInventories)
+            foreach (var inventory in WorkingInventories(host))
             {
                 if (!inventory.IsInput && !(output && inventory.IsOutput)) continue;
                 foreach (var allowed in inventory.AllowedGoods)
@@ -148,6 +152,45 @@ namespace TimberbornAttachedStorage
                 }
             }
             return false;
+        }
+
+        /// <summary>
+        /// The inventories the building works with. On a construction site they exist but are still off, and the only enabled
+        /// one holds the building materials ("ConstructionSite", the game's ConstructionSiteInventoryInitializer).
+        /// </summary>
+        private static IEnumerable<Inventory> WorkingInventories(BlockObject host)
+        {
+            foreach (var inventory in host.GetComponent<Inventories>().AllInventories)
+            {
+                if (host.IsFinished ? inventory.Enabled : inventory.ComponentName != "ConstructionSite") yield return inventory;
+            }
+        }
+
+        /// <summary>
+        /// Fills goods with what the touching buildings, finished or not, take (or, for output, make) and the storage can hold.
+        /// False when it touches no building it fits.
+        /// </summary>
+        public static bool PlannedGoods(IBlockService blockService, BlockObject storage, bool output, List<string> goods)
+        {
+            goods.Clear();
+            var own = storage.GetComponent<Stockpile>()?.Inventory;
+            if (own == null) return false;
+            var touches = false;
+            foreach (var other in Neighbours(blockService, storage))
+            {
+                if (!IsHost(other) || AllowedFit(storage, other) == null) continue;
+                touches = true;
+                if (output && !AllowsOutput(other)) continue;
+                foreach (var inventory in WorkingInventories(other))
+                {
+                    foreach (var held in own.AllowedGoods)
+                    {
+                        var good = held.StorableGood.GoodId;
+                        if ((output ? inventory.Gives(good) : inventory.Takes(good)) && !goods.Contains(good)) goods.Add(good);
+                    }
+                }
+            }
+            return touches;
         }
 
         public static bool TouchesHost(IBlockService blockService, BlockObject storage)

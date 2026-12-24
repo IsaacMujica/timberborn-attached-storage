@@ -23,11 +23,16 @@ namespace TimberbornAttachedStorage
         private static void Postfix(Inventory ____inventory, Label ____capacityAmount, ProgressBar ____progressBar)
         {
             if (!____inventory) return;
+            var capacity = ____inventory.Capacity;
+            if (capacity <= 0) return;
             var storage = ____inventory.GetComponent<AttachedStorage>();
-            if (storage == null || !storage.IsAttachedType || storage.Capacity <= 0) return;
-            var shown = storage.ShownStock;
+            var supply = ____inventory.GetComponent<AttachedSupply>();
+            int shown;
+            if (storage != null && storage.IsAttachedType) shown = storage.ShownStock;
+            else if (supply != null && supply.AddsRoom) shown = supply.ShownStock;
+            else return;
             ____capacityAmount.text = shown.ToString();
-            ____progressBar.SetProgress((float)shown / storage.Capacity);
+            ____progressBar.SetProgress((float)shown / capacity);
         }
     }
 }

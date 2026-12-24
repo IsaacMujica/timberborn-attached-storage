@@ -73,7 +73,7 @@ namespace TimberbornAttachedStorage
             _root.ToggleDisplayStyle(_component.HasMatchingBuilding);
             _supply.text = "Attach to touching building"
                            + (_component.EntranceFaces ? " (entrance faces it)" : "")
-                           + (_component.ExtendedCount > 0 ? ": +" + _component.ExtraCapacity + " capacity" : "");
+                           + (_component.AddsRoom ? ": +" + _component.ExtraCapacity + " capacity" : _component.NeedsPick ? ": pick a good" : "");
             _supply.SetValueWithoutNotify(_component.SupplyEnabled);
             _share.text = "Haulers can take goods from it";
             _share.SetValueWithoutNotify(_component.Share);

@@ -68,8 +68,8 @@ namespace TimberbornAttachedStorage
         private static void Prefix(object __instance)
         {
             var stockpile = Traverse.Create(__instance).Field("stockpile").GetValue<Stockpile>();
-            var goods = stockpile?.GetComponent<AttachedStorage>()?.SelectableGoods;
-            _current = goods != null && goods.Count > 0 ? goods : null;
+            // Empty hides every good (the building uses none of them); null leaves the game's list alone.
+            _current = stockpile?.GetComponent<AttachedStorage>()?.SelectableGoods;
         }
 
         private static void Postfix(object __instance, bool __result)

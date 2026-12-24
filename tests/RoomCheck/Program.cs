@@ -14,6 +14,9 @@ Check(AttachedRoomMath.Held(360, 360, 300, 0, 270) == 270 && AttachedRoomMath.He
 Check(AttachedRoomMath.Held(100, 360, 300, 0, 270) == 40 && AttachedRoomMath.Held(100, 360, 300, 270, 30) == 0, "building fills first, then the first crate");
 Check(AttachedRoomMath.Held(50, 360, 300, 0, 270) == 0, "below the building's own room: crate 0, not negative");
 Check(AttachedRoomMath.BaseLimit(0, 270) == 0 && AttachedRoomMath.Held(270, 0, 270, 0, 270) == 270, "recipe switched: own part 0, crate keeps its 270");
+// Base game pile of 20 beside a Gear Workshop with 10 own room for planks.
+Check(AttachedRoomMath.WithRoom(10, 20, 30) == 30 && AttachedRoomMath.BaseLimit(30, 20) == 10, "pile of 20: workshop total 30, own part 10");
+Check(AttachedRoomMath.Held(6, 30, 20, 0, 20) == 0 && AttachedRoomMath.Held(16, 30, 20, 0, 20) == 6, "pile shows what goes over the workshop's own 10");
 // Game members the patch needs (pass the game's Managed folder).
 if (args.Length > 0)
 {

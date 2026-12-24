@@ -33,16 +33,17 @@ Attached Storage is a Timberborn mod with storage that adds room only to the bui
 
 - The mod's own storages can only be placed touching a building that takes a good they hold. On a side they need a wall, and only their flat back, the side opposite the entrance, attaches to it. Under a building they need one with no underground part. On top they need a roof.
 - Haulers don't use their own entrance. They fill them through the building's entrance, and they count as connected when the building is.
-- Base game storage attaches when **Attach to touching building** is ticked in its window, or when its entrance faces the building. It can still be unticked.
+- Base game storage attaches when **Attach to touching building** is ticked in its window, or when its entrance faces the building. It can still be unticked. It adds room for one good: the one picked in the storage, or the only one that both can hold. While the building doesn't use that good, it stays normal storage.
 - Storage never feeds other storage, and only finished buildings are fed. Several storages can attach to one building.
-- The mod's own storages look for their building on the first game tick after a load or after they are finished, then every 25 ticks.
+- Each storage attaches while a save loads, or on the first game tick after it is finished. It looks again every 25 ticks.
+- A storage can be placed against a building that is still a construction site. It attaches when both are finished.
 
 ### Shared room
 
-- The goods live in the building's own inventory. The mod raises that inventory's limit by the storage's capacity, for each good both can hold. Goods already inside the storage are handed to the building.
+- The goods live in the building's own inventory. The mod raises that inventory's limit by the storage's capacity for one good: the one picked in it, or the only one both can hold. If several fit and none is picked, it adds no room, and its window asks you to pick a good. Goods already inside the storage are handed to the building.
 - The building fills first, then the storages in order. Each storage's window shows its own share of the stock.
 - Removing the storage or the building gives the extra room back.
-- The storage's good list shows only goods the building takes. When there is only one, it is picked automatically.
+- The storage's good list shows only goods the building takes. This also works while either of the two is a construction site. The list is empty when the building uses none of the goods the storage can hold, and the window says so. When there is only one good, it is picked automatically once the storage is attached.
 - **Prioritized by haulers** stays in sync between the storage and its building.
 
 ### Output mode
@@ -53,7 +54,7 @@ After a workshop switches recipe, a storage keeps the good the player picked, an
 
 ### Changes to the game
 
-Small Harmony patches in three places: the storage good list, the recipe stock limit of workshops, and the amount shown in an attached storage's window. Some private inventory members are set by reflection. If a game update renames them, the mod turns attaching off and writes an error to `Player.log`.
+Small Harmony patches in three places: the storage good list, the recipe stock limit of workshops, and the amount shown in the window of an attached storage, base game storage included. Some private inventory members are set by reflection. If a game update renames them, the mod turns attaching off and writes an error to `Player.log`.
 
 ## Settings
 
@@ -95,8 +96,7 @@ A storage that attaches to nothing on its first check logs why, once: `[Attached
 
 ## Known limitations
 
-- While a loaded save is still paused, a storage's window shows 0. It corrects itself when the game runs.
-- While an attached storage is a construction site, its good list shows every good.
+- Picking another good in an attached base game storage while the game is paused shows the previous good's number until the game runs. Only the shown number is old; no goods move.
 - Most in-game testing was done with Folktails. With Iron Teeth, storages were loaded, saved and shown correctly beside a workshop, but not every building was tried.
 - Some window texts and the settings window are in English only.
 
@@ -128,7 +128,7 @@ Post in the Discussions tab of the [Workshop page](https://steamcommunity.com/sh
 
 ## About
 
-- Version described: 0.4.3.1. The version history is in the Workshop page's Change Notes.
+- Version described: 0.4.4.1. The version history is in the Workshop page's Change Notes.
 - Made with the help of AI: AI tools were used to write, test and document this mod.
 - Licence: [MIT](LICENSE). You may reuse and change this code if you keep the copyright notice. It covers this repository only, not the game or other mods.
 - This is a fan-made mod. It is not made or endorsed by Mechanistry.
