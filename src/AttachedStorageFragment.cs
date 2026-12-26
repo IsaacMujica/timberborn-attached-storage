@@ -4,6 +4,7 @@ using Timberborn.Localization;
 using Timberborn.CoreUI;
 using Timberborn.EntityPanelSystem;
 using Timberborn.Goods;
+using Timberborn.GoodsUI;
 using Timberborn.InventorySystem;
 using UnityEngine.UIElements;
 
@@ -27,14 +28,19 @@ namespace TimberbornAttachedStorage
         private Row _storageNote;
         private readonly ILoc _loc;
         private readonly IGoodService _goodService;
+        private readonly GoodDescriber _goodDescriber;
+        private const float NameWidth = 150f; // of .inventory-row-informational__name in the game's style
+        private float _nameCut;
         private ScrollView _scroll;
         private Toggle _outputToggle;
         private VisualElement _outputRow;
         private Inventories _host;
         private AttachedStorage _storage;
 
-        public AttachedStorageFragment(VisualElementLoader loader, AttachedStorageRegistry registry, AttachedSupplySettings settings, ILoc loc, IGoodService goodService)
+        public AttachedStorageFragment(VisualElementLoader loader, AttachedStorageRegistry registry, AttachedSupplySettings settings, ILoc loc, IGoodService goodService,
+            GoodDescriber goodDescriber)
         {
+            _goodDescriber = goodDescriber;
             _goodService = goodService;
             _loc = loc;
             _settings = settings;
@@ -54,7 +60,7 @@ namespace TimberbornAttachedStorage
             // The game's hauling-priority checkbox layout, as in the base game storage window.
             var toggleRow = _outputRow = _loader.LoadVisualElement("Game/EntityPanel/HaulCandidateFragment");
             _outputToggle = toggleRow.Q<Toggle>("Toggle");
-            _outputToggle.text = "Holds the building's products (output)";
+            _outputToggle.text = _loc.T("AttachedStorage.OutputBox");
             _outputToggle.RegisterValueChangedCallback(e => _storage?.SetOutput(e.newValue));
             _root.Add(toggleRow);
             _root.ToggleDisplayStyle(false);
@@ -71,19 +77,23 @@ namespace TimberbornAttachedStorage
 
         private string Note(AttachedStorage storage)
         {
+            if (storage.Emptying) return _loc.T("AttachedStorage.NoteEmptying");
             if (storage.WrongSide) return _loc.T("AttachedStorage.WrongSide");
             var waiting = storage.WaitingNote;
             if (waiting != null) return _loc.T(waiting);
             if (storage.NeedsPick) return _loc.T("AttachedStorage.NotePick", storage.Capacity);
+            if (storage.Supplying) return _loc.T("AttachedStorage.NoteSupply", _loc.T("StockpilePriority.Supply"), _loc.T("StockpilePriority.Empty"));
             if (storage.PickedGood == null) return _loc.T("AttachedStorage.NoteAny", storage.Capacity);
             var good = _goodService.GetGood(storage.PickedGood).PluralDisplayName.Value;
             if (storage.Idle) return _loc.T("AttachedStorage.NoteIdle", good);
             return _loc.T(storage.Output ? "AttachedStorage.NoteOutput" : "AttachedStorage.NoteInput", storage.Capacity, good);
         }
 
-        // The game's scrollbar lies over the end of the rows; while it shows, keep that much room free on the right.
-        private void KeepClearOfScrollbar(ScrollView scroll)
+        // The game's scrollbar lies over the end of the rows; while it shows, keep that much room free on the right. The
+        // columns of a goods row have fixed widths, so there the name gives up what the last number needs.
+        private void KeepClearOfScrollbar(ScrollView scroll, Label lastNumber = null)
         {
+            if (_scroll != scroll) _nameCut = 0f;
             if (_scroll != scroll && _scroll != null) _scroll.contentContainer.style.paddingRight = StyleKeyword.Null;
             _scroll = scroll;
             if (scroll == null) return;
@@ -91,6 +101,15 @@ namespace TimberbornAttachedStorage
             var covered = bar.resolvedStyle.display == DisplayStyle.None
                 ? 0f : scroll.contentContainer.worldBound.xMax - bar.worldBound.xMin;
             scroll.contentContainer.style.paddingRight = covered > 0f ? covered : 0f;
+            var over = lastNumber == null ? 0f : lastNumber.worldBound.xMax - bar.worldBound.xMin;
+            if (bar.resolvedStyle.display == DisplayStyle.None) _nameCut = 0f;
+            else if (!float.IsNaN(over)) _nameCut = UnityEngine.Mathf.Clamp(_nameCut + over, 0f, 50f); // NaN: no layout yet
+            var width = _nameCut > 0f ? new StyleLength(NameWidth - _nameCut) : new StyleLength(StyleKeyword.Null);
+            foreach (var name in scroll.Query<Label>(className: "inventory-row-informational__name").ToList())
+            {
+                name.style.minWidth = width;
+                name.style.maxWidth = width;
+            }
         }
 
         public void ClearFragment()
@@ -106,6 +125,7 @@ namespace TimberbornAttachedStorage
         {
             if (_storage != null)
             {
+                _storage.SyncPriority();
                 _storageNote.Set(Note(_storage), "");
                 _outputRow.ToggleDisplayStyle(_storage.CanOutput);
                 _outputToggle.SetValueWithoutNotify(_storage.Output);
@@ -119,12 +139,17 @@ namespace TimberbornAttachedStorage
                 foreach (var inventory in _host.EnabledInventories) ShowGoods(inventory);
             }
             ScrollView scroll = null;
+            Label lastNumber = null;
             foreach (var rows in _goods.Values)
             {
                 if (!rows.Used) rows.Hide();
-                else if (scroll == null) scroll = rows.Scroll;
+                else if (scroll == null)
+                {
+                    scroll = rows.Scroll;
+                    lastNumber = rows.LastNumber;
+                }
             }
-            KeepClearOfScrollbar(scroll);
+            KeepClearOfScrollbar(scroll, lastNumber);
         }
 
         private void ShowGoods(Inventory host)
@@ -147,7 +172,7 @@ namespace TimberbornAttachedStorage
                 var stock = host.AmountInStock(good);
                 var total = host.LimitedAmount(good);
                 var baseLimit = AttachedRoomMath.BaseLimit(total, extra);
-                if (!_goods.TryGetValue(good, out var rows)) _goods[good] = rows = new GoodRows(this);
+                if (!_goods.TryGetValue(good, out var rows)) _goods[good] = rows = new GoodRows(this, _goodDescriber.GetDescribedGood(good).DisplayName);
                 rows.Used = true;
                 // The game's row shows "stock / total"; we make it the building's own part and put our rows under it.
                 if (!rows.Attach(_root, stock, total, baseLimit)) continue;
@@ -159,7 +184,7 @@ namespace TimberbornAttachedStorage
                     rows.Line(i++).Set(storage.RowLabel, AttachedRoomMath.Held(stock, total, extra, before, cap) + " / " + cap);
                     before += cap;
                 }
-                rows.Line(i++).Set("Total", stock + " / " + UnityEngine.Mathf.Max(total, extra));
+                rows.Line(i++).Set(_loc.T("AttachedStorage.Total"), stock + " / " + UnityEngine.Mathf.Max(total, extra));
                 rows.HideFrom(i);
             }
         }
@@ -216,7 +241,9 @@ namespace TimberbornAttachedStorage
         /// <summary>Our rows for one good, placed right under the game's own row for that good.</summary>
         private sealed class GoodRows
         {
+            private const string OwnRowName = "AttachedStorageRow";
             private readonly AttachedStorageFragment _owner;
+            private readonly string _goodName;
             private readonly VisualElement _container = new VisualElement();
             private readonly List<Row> _lines = new List<Row>();
             // The game's amount: one label "31 / 31", or three labels "31" "/" "31" (then _total is the last one).
@@ -225,13 +252,15 @@ namespace TimberbornAttachedStorage
             private VisualElement _gameRow;
             private string _written;
             public bool Used;
+            public Label LastNumber => _total ?? _stock;
             public ScrollView Scroll => _gameRow?.GetFirstAncestorOfType<ScrollView>();
 
             private string _wantStock;
             private string _wantTotal;
 
-            public GoodRows(AttachedStorageFragment owner)
+            public GoodRows(AttachedStorageFragment owner, string goodName)
             {
+                _goodName = goodName;
                 _owner = owner;
                 // The game rewrites its amount every frame; the panel scheduler runs after that, so our base text wins.
                 _container.schedule.Execute(Rewrite).Every(0);
@@ -293,6 +322,7 @@ namespace TimberbornAttachedStorage
                     var copy = copies[leaf];
                     if (!keep.Contains(copy)) copy.style.visibility = Visibility.Hidden;
                 }
+                root.name = OwnRowName; // the search for the game's rows skips ours
                 return new Row(root, text, amount, total);
             }
 
@@ -342,11 +372,12 @@ namespace TimberbornAttachedStorage
                 if (!StillOurs(stock, total))
                 {
                     _stock = _total = null;
-                    // After a miss, search the panel again only when the amounts change or a second has passed.
+                    // The game may show its row only after us in the first frame, so the first misses retry at once. After
+                    // that, search the panel again only when the amounts change or a second has passed.
                     var key = stock + " / " + total;
                     var now = UnityEngine.Time.unscaledTime;
                     if (_owner._settings.ThrottlePanelSearch && key == _missKey && now < _missUntil) return false;
-                    if (!Find(fragmentRoot, stock, total)) { Hide(); _missKey = key; _missUntil = now + 1f; return false; }
+                    if (!Find(fragmentRoot, stock, total)) { Hide(); _misses = key == _missKey ? _misses + 1 : 1; _missUntil = _misses < 4 ? now : now + 1f; _missKey = key; return false; }
                     _missKey = null;
                     _gameRow = RowOf(fragmentRoot, _stock);
                 }
@@ -379,23 +410,50 @@ namespace TimberbornAttachedStorage
             }
 
             private string _missKey;
+            private int _misses;
             private float _missUntil;
             private static int _missLogs; // the first few misses only, so the log stays small
 
-            // The entity panel is the nearest ancestor that holds all the fragments.
+            // Closed windows stay in the panel with their old texts, so only what is shown counts.
+            private static bool IsShown(VisualElement element)
+            {
+                for (var e = element; e != null; e = e.parent)
+                {
+                    if (e.resolvedStyle.display == DisplayStyle.None || e.name == OwnRowName) return false;
+                }
+                return true;
+            }
+
+            // The game's row by the good's name; by its amounts only in a window without such rows.
             private bool Find(VisualElement fragmentRoot, int stock, int total)
             {
                 var top = fragmentRoot;
                 while (top.parent != null) top = top.parent;
+                var withoutLimit = false;
+                foreach (var row in top.Query<VisualElement>("InventoryInformationalRow").ToList())
+                {
+                    if (row.Q<Label>("Name")?.text != _goodName || !IsShown(row)) continue;
+                    var limit = row.Q<Label>("Limit");
+                    if (limit == null || !IsShown(limit))
+                    {
+                        withoutLimit = true;
+                        continue;
+                    }
+                    _stock = row.Q<Label>("Amount");
+                    _total = limit;
+                    return true;
+                }
+                // A good outside the recipe the window shows: its amount stands alone, nothing to split.
+                if (withoutLimit) return false;
                 var labels = top.Query<Label>().ToList();
                 var one = stock + " / " + total;
                 foreach (var label in labels)
                 {
-                    if (label.text == one && label.resolvedStyle.display != DisplayStyle.None) { _stock = label; return true; }
+                    if (label.text == one && IsShown(label)) { _stock = label; return true; }
                 }
                 foreach (var label in labels)
                 {
-                    if (label.text != "/" || label.resolvedStyle.display == DisplayStyle.None || label.parent == null) continue;
+                    if (label.text != "/" || label.parent == null || !IsShown(label)) continue;
                     var siblings = label.parent.Children();
                     Label before = null, after = null;
                     VisualElement last = null;
@@ -412,7 +470,7 @@ namespace TimberbornAttachedStorage
                         return true;
                     }
                 }
-                if (_missLogs < 10)
+                if (_misses == 3 && _missLogs < 10) // the fourth miss: not just the first frames of a window
                 {
                     _missLogs++;
                     UnityEngine.Debug.Log("[AttachedStorage] Panel row '" + one + "' not found in the entity panel.");

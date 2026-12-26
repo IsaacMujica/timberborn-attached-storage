@@ -33,6 +33,10 @@ if (args.Length > 0)
         "StockpileInventoryFragment: UpdateFragment, _inventory, _capacityAmount, _progressBar");
     var fld = inv.GetType("Timberborn.InventorySystem.Inventory")?.GetField("_goodDisallower", F);
     Check(fld?.FieldType.Name == "IGoodDisallower", "Inventory._goodDisallower : IGoodDisallower");
+    Check(inv.GetType("Timberborn.InventorySystem.Inventory")?.GetMethod("OnDisallowedGoodsChanged", F)?.GetParameters().Length == 2, "Inventory.OnDisallowedGoodsChanged(sender, e)");
+    // Also pass the built TimberbornAttachedStorage.dll and 0Harmony.dll.
+    if (args.Length > 2) EmptyingCheck.Run(ctx, args[0], args[1], args[2], Check);
+    else Console.WriteLine("not run: emptying (needs the mod DLL and 0Harmony.dll)");
 }
 Console.WriteLine(fails == 0 ? "all passed" : fails + " failed");
 return fails == 0 ? 0 : 1;

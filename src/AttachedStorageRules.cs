@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Timberborn.BlockSystem;
 using Timberborn.Buildings;
+using Timberborn.EntitySystem;
 using Timberborn.InventorySystem;
 using Timberborn.Stockpiles;
 using Timberborn.TemplateSystem;
@@ -20,15 +21,6 @@ namespace TimberbornAttachedStorage
         };
 
         private static readonly string[] SizedPrefixes = { "TankStore", "CrateStore", "RackStore" };
-        private static readonly Dictionary<string, string> ShortLabels = new Dictionary<string, string>
-        {
-            { "UndergroundCistern", "Cistern" }, { "UndergroundValve", "Valve cistern" }, { "RoofCistern", "Roof cistern" },
-            { "SideCistern", "Side tank" }, { "CrateStack", "Crates" }, { "PalletLoad", "Pallet" }, { "LeanToRack", "Rack" },
-            { "RoofCrate", "Roof crate" }, { "UndergroundLarder", "Larder" }, { "RoofLogRack", "Log rack" },
-            { "UndergroundBin", "Bin" },
-            { "SupplyTank", "Supply tank" },
-            { "SupplyShed", "Supply shed" },
-        };
 
         /// <summary>Footprint as "XxYxZ" (e.g. "1x1x2"), from the blocks it occupies.</summary>
         public static string Dimensions(BlockObject blockObject)
@@ -44,7 +36,7 @@ namespace TimberbornAttachedStorage
             return size.x + "x" + size.y + "x" + size.z;
         }
 
-        /// <summary>"MediumTank.Folktails" -> "Medium tank", for base game storage rows.</summary>
+        /// <summary>"MediumTank.Folktails" -> "Medium tank", for the log and for buildings without a name.</summary>
         public static string PlainLabel(string templateName)
         {
             var name = (templateName ?? "Storage").Split('.')[0];
@@ -52,17 +44,19 @@ namespace TimberbornAttachedStorage
             return char.ToUpperInvariant(spaced[0]) + spaced.Substring(1);
         }
 
-        /// <summary>Short name for the building window, e.g. "Valve cistern".</summary>
-        public static string ShortLabel(string shortName)
+        /// <summary>Text key of a built-in storage's short name for the building window, e.g. "Valve cistern"; the sizes share one.</summary>
+        public static string ShortKey(string shortName)
         {
-            if (shortName == null) return null;
-            if (ShortLabels.TryGetValue(shortName, out var label)) return label;
             foreach (var prefix in SizedPrefixes)
             {
-                if (shortName.StartsWith(prefix)) return prefix.Substring(0, prefix.Length - "Store".Length); // "Tank", "Crate", "Rack"
+                if (shortName.StartsWith(prefix)) return "AttachedStorage.Short." + prefix;
             }
-            return shortName;
+            return "AttachedStorage.Short." + shortName;
         }
+
+        /// <summary>The building's name in the player's language, for the rows of base game and other mods' storage.</summary>
+        public static string NameOf(BlockObject storage) =>
+            storage.GetComponent<LabeledEntity>()?.DisplayName ?? PlainLabel(storage.GetComponent<TemplateSpec>()?.TemplateName);
 
         public static bool IsAttachedStorage(string templateName) => ShortName(templateName) != null;
 
@@ -115,15 +109,22 @@ namespace TimberbornAttachedStorage
         public static bool IsHost(BlockObject other) =>
             other.GetComponent<BuildingSpec>() != null && other.GetComponent<Stockpile>() == null && other.GetComponent<Inventories>() != null;
 
-        /// <summary>Fills targets with the enabled input (or, for output, product) inventories of finished buildings touching the storage.</summary>
-        public static void TouchingInputs(IBlockService blockService, BlockObject storage, List<Inventory> targets, bool output = false)
+        /// <summary>
+        /// Fills targets with the enabled input (or, for output, product) inventories of finished buildings touching the storage,
+        /// and all with every inventory of those buildings, switched on or not.
+        /// </summary>
+        public static void TouchingInputs(IBlockService blockService, BlockObject storage, List<Inventory> targets, bool output,
+            HashSet<Inventory> all)
         {
             targets.Clear();
+            all.Clear();
             foreach (var other in Neighbours(blockService, storage))
             {
                 if (!other.IsFinished || !IsHost(other) || AllowedFit(storage, other) == null) continue;
                 if (output && !AllowsOutput(other)) continue;
-                foreach (var inventory in other.GetComponent<Inventories>().EnabledInventories)
+                var inventories = other.GetComponent<Inventories>();
+                foreach (var inventory in inventories.AllInventories) all.Add(inventory);
+                foreach (var inventory in inventories.EnabledInventories)
                 {
                     if ((output ? inventory.IsOutput : inventory.IsInput) && !targets.Contains(inventory)) targets.Add(inventory);
                 }
@@ -227,14 +228,20 @@ namespace TimberbornAttachedStorage
         /// </summary>
         public static string Fit(BlockObject storage, BlockObject host) => Fit(storage, host, true);
 
-        /// <summary>True when the storage stands against a building's wall with a side that is not its flat back.</summary>
+        /// <summary>
+        /// True when the storage stands against a building's wall with a side that is not its flat back, and fits no other
+        /// building it touches. If it fits one, turning it is no help: it needs another good or the other mode.
+        /// </summary>
         public static bool TouchesWithWrongSide(IBlockService blockService, BlockObject storage)
         {
+            var wrong = false;
             foreach (var other in Neighbours(blockService, storage))
             {
-                if (IsHost(other) && Fit(storage, other) == null && Fit(storage, other, false) == "Side") return true;
+                if (!IsHost(other)) continue;
+                if (Fit(storage, other) != null) return false;
+                wrong |= Fit(storage, other, false) == "Side";
             }
-            return false;
+            return wrong;
         }
 
         private static string Fit(BlockObject storage, BlockObject host, bool backOnly)
@@ -256,6 +263,8 @@ namespace TimberbornAttachedStorage
             return side;
         }
 
+        private static readonly HashSet<Vector3Int> BackCells = new HashSet<Vector3Int>(); // reused; main thread only
+
         /// <summary>
         /// The side opposite the entrance of a built-in storage: its flat back, the only side that goes against a wall.
         /// Null for other mods' storages (spec Faces decide) and storages without an entrance.
@@ -264,7 +273,9 @@ namespace TimberbornAttachedStorage
         {
             if (!storage.HasEntrance || ShortName(storage.GetComponent<TemplateSpec>()?.TemplateName) == null) return null;
             // The entrance cell just outside the footprint (the spec's (0,-1)); the side it touches is the front.
-            var own = new HashSet<Vector3Int>(storage.PositionedBlocks.GetOccupiedCoordinates());
+            var own = BackCells;
+            own.Clear();
+            foreach (var c in storage.PositionedBlocks.GetOccupiedCoordinates()) own.Add(c);
             var entrance = storage.PositionedEntrance;
             var outside = own.Contains(entrance.Coordinates) ? entrance.DoorstepCoordinates : entrance.Coordinates;
             for (var i = 0; i < 4; i++)

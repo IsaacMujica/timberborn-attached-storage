@@ -1,4 +1,5 @@
 using Timberborn.BlockSystem;
+using Timberborn.Localization;
 using Timberborn.TemplateSystem;
 
 namespace TimberbornAttachedStorage
@@ -7,8 +8,13 @@ namespace TimberbornAttachedStorage
     public sealed class AttachedStorageValidator : IBlockObjectValidator
     {
         private readonly IBlockService _blockService;
+        private readonly ILoc _loc;
 
-        public AttachedStorageValidator(IBlockService blockService) => _blockService = blockService;
+        public AttachedStorageValidator(IBlockService blockService, ILoc loc)
+        {
+            _blockService = blockService;
+            _loc = loc;
+        }
 
         public bool IsValid(BlockObject blockObject, out string errorMessage)
         {
@@ -17,7 +23,7 @@ namespace TimberbornAttachedStorage
             if (!blockObject.IsPreview) return true;
             if (!AttachedStorageRules.IsAttachedStorage(blockObject)) return true;
             if (AttachedStorageRules.TouchesHost(_blockService, blockObject)) return true;
-            errorMessage = "Attached storage must fit a building that uses what it holds: under one with no underground part, against a wall, or on a roof.";
+            errorMessage = _loc.T("AttachedStorage.CannotPlace");
             return false;
         }
     }

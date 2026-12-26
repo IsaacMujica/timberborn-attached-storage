@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Built once per mod: pass -p:AssemblyName=<Mod>.SafeRemoval and -p:StandInMap=<map file>. Game DLLs are referenced in place, never copied. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <Nullable>disable</Nullable>
+    <RootNamespace>SafeRemoval</RootNamespace>
+    <PathMap>$(MSBuildProjectDirectory)=/src</PathMap>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="src/**/*.cs" />
+    <EmbeddedResource Include="$(StandInMap)" LogicalName="standins.txt" />
+    <GameReference Include="UnityEngine.CoreModule;Bindito.Core;Timberborn.BaseComponentSystem;Timberborn.BlockSystem;Timberborn.EntitySystem;Timberborn.FactionSystem;Timberborn.GameFactionSystem;System.Collections.Immutable;Timberborn.Common;Timberborn.Coordinates;Timberborn.Persistence;Timberborn.SerializationSystem;Timberborn.SingletonSystem;Timberborn.Versioning;Timberborn.WorldPersistence;Timberborn.WorldSerialization" />
+    <Reference Include="@(GameReference)" HintPath="$(TimberbornManagedDirectory)/%(Identity).dll" Private="false" />
+  </ItemGroup>
+</Project>

@@ -18,6 +18,7 @@ Attached Storage is a Timberborn mod with storage that adds room only to the bui
 - Timberborn 1.1.2.9 or newer
 - [Harmony](https://steamcommunity.com/sharedfiles/filedetails/?id=3284904751) 2.4.1 or newer
 - Decor and Leisure is optional. If you use it, use 0.30 or newer.
+- Better Toolbar is optional. If you use it, use 0.6.8 or newer.
 - Remove the older Attached Supply mod first. This mod replaces it and keeps its per-storage choices for sharing with haulers.
 
 **Removing the mod:** save once with 0.3.6 or newer, then remove the mod, and the save still loads.
@@ -33,16 +34,19 @@ Attached Storage is a Timberborn mod with storage that adds room only to the bui
 
 - The mod's own storages can only be placed touching a building that takes a good they hold. On a side they need a wall, and only their flat back, the side opposite the entrance, attaches to it. Under a building they need one with no underground part. On top they need a roof.
 - Haulers don't use their own entrance. They fill them through the building's entrance, and they count as connected when the building is.
+- They have their own group in the toolbar. With Better Toolbar installed they stay in the base game Storage group, where Better Toolbar sorts them.
 - Base game storage attaches when **Attach to touching building** is ticked in its window, or when its entrance faces the building. It can still be unticked. It adds room for one good: the one picked in the storage, or the only one that both can hold. While the building doesn't use that good, it stays normal storage.
 - Storage never feeds other storage, and only finished buildings are fed. Several storages can attach to one building.
-- Each storage attaches while a save loads, or on the first game tick after it is finished. It looks again every 25 ticks.
+- Each storage attaches while a save loads, or on the first game tick after it is finished. It checks again every 25 ticks, and searches its neighbours only when one of them changed, plus every 250 ticks to be safe ("Fast neighbour check" off: every 25 ticks). Base game storage with nothing to feed does no work in between.
 - A storage can be placed against a building that is still a construction site. It attaches when both are finished.
 
 ### Shared room
 
 - The goods live in the building's own inventory. The mod raises that inventory's limit by the storage's capacity for one good: the one picked in it, or the only one both can hold. If several fit and none is picked, it adds no room, and its window asks you to pick a good. Goods already inside the storage are handed to the building.
 - The building fills first, then the storages in order. Each storage's window shows its own share of the stock.
-- Removing the storage or the building gives the extra room back.
+- Removing the storage or the building gives the extra room back. Haulers then carry away what is above the building's own limit.
+- With **Empty goods to other warehouses**, the storage gives its goods no room until you pick another option. Haulers take what is above the building's own limit to other storage; what the building's own room holds stays. This can take days while other stores can still fill the same place.
+- **Supply goods to other warehouses** does nothing on an attached storage, and its window says so. **Obtain** fills it as usual.
 - The storage's good list shows only goods the building takes. This also works while either of the two is a construction site. The list is empty when the building uses none of the goods the storage can hold, and the window says so. When there is only one good, it is picked automatically once the storage is attached.
 - **Prioritized by haulers** stays in sync between the storage and its building.
 
@@ -64,7 +68,7 @@ The **Attached Storage settings** button in a storage window opens them.
 |---|---|---|
 | Attach storage to touching buildings | off | Default for base game storage |
 | Haulers can take goods from attached storage | off | Default for base game storage; when off, goods stay for the building |
-| Fast neighbour check | on | Base game storage looks again only when a building next to it changes |
+| Fast neighbour check | on | Storages look again only when a building next to them changes, and base game storage with nothing to feed rests in between |
 | Spread attached storage checks over ticks | on | Storages don't all check at the same moment; applies from the next load |
 | Building window: retry a missing row at most once a second | on | Less work while a building window is open |
 
@@ -98,7 +102,7 @@ A storage that attaches to nothing on its first check logs why, once: `[Attached
 
 - Picking another good in an attached base game storage while the game is paused shows the previous good's number until the game runs. Only the shown number is old; no goods move.
 - Most in-game testing was done with Folktails. With Iron Teeth, storages were loaded, saved and shown correctly beside a workshop, but not every building was tried.
-- Some window texts and the settings window are in English only.
+- Emptying a storage that holds a building's products wasn't tried in the game.
 
 ## Build it yourself
 
@@ -110,11 +114,7 @@ pwsh -File scripts/Build-Package.ps1 -GamePath "<your Timberborn folder>"
 
 If Harmony is not in the same Steam library as the game, add `-HarmonyPath "<folder>"`.
 
-The published package also has a second DLL that makes saves load after the mod is removed. Build it with the script below and copy `safe-removal/.build/dlls/TimberbornAttachedStorage.SafeRemoval.dll` next to the `manifest.json` of your package. Without it, removing the mod can leave your save with missing buildings. [How safe removal works](safe-removal/README.md).
-
-```powershell
-pwsh -File safe-removal/tools/Build-SafeRemoval.ps1 -GamePath "<your Timberborn folder>"
-```
+The script also builds a second DLL from `removal/`. It makes saves load after the mod is removed. [How safe removal works](removal/README.md).
 
 ## Report a problem
 
@@ -128,7 +128,7 @@ Post in the Discussions tab of the [Workshop page](https://steamcommunity.com/sh
 
 ## About
 
-- Version described: 0.4.4.1. The version history is in the Workshop page's Change Notes.
+- Version described: 0.4.6.3. The version history is in the Workshop page's Change Notes.
 - Made with the help of AI: AI tools were used to write, test and document this mod.
 - Licence: [MIT](LICENSE). You may reuse and change this code if you keep the copyright notice. It covers this repository only, not the game or other mods.
 - This is a fan-made mod. It is not made or endorsed by Mechanistry.

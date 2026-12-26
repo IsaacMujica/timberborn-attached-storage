@@ -36,6 +36,13 @@ $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 if ($LASTEXITCODE -ne 0) { throw "Offline restore failed ($LASTEXITCODE)" }
 & $dotnet build @projectArgs --no-restore --configuration Release --output $compiled
 if ($LASTEXITCODE -ne 0) { throw "Build failed ($LASTEXITCODE)" }
+# The shared safe removal, unchanged from the Building Kit. Its DLL name must stay: saves hold the buildings under it.
+$removalArgs = @((Join-Path $root 'removal/SafeRemoval.csproj'), '--artifacts-path', (Join-Path $run 'removal'),
+    "-p:TimberbornManagedDirectory=$managed", "-p:AssemblyName=$name.SafeRemoval", "-p:DebugType=none", "-p:StandInMap=$(Join-Path $root 'removal/standins.txt')")
+& $dotnet restore @removalArgs --configfile $nugetConfig -p:NuGetAudit=false
+if ($LASTEXITCODE -ne 0) { throw "Offline restore of the safe removal failed ($LASTEXITCODE)" }
+& $dotnet build @removalArgs --no-restore --configuration Release --output (Join-Path $run 'removal-compiled')
+if ($LASTEXITCODE -ne 0) { throw "Build of the safe removal failed ($LASTEXITCODE)" }
 
 $package = Join-Path $root "staging/$name"
 if (Test-Path -LiteralPath $package) { Remove-Item -LiteralPath $package -Recurse -Force }
@@ -43,6 +50,7 @@ $null = New-Item -ItemType Directory -Path $package
 Copy-Item -Path (Join-Path $root 'mod/*') -Destination $package -Recurse
 $dll = Join-Path $package "$name.dll"
 Copy-Item -LiteralPath (Join-Path $compiled "$name.dll") -Destination $dll
+Copy-Item -LiteralPath (Join-Path $run "removal-compiled/$name.SafeRemoval.dll") -Destination $package
 
 # Offline checks: manifest fields and versions against the installed game.
 $manifest = Get-Content -LiteralPath (Join-Path $package 'manifest.json') -Raw | ConvertFrom-Json -AsHashtable

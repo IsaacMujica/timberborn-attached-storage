@@ -2,10 +2,12 @@ using System.Collections.Generic;
 using Bindito.Core;
 using Timberborn.BaseComponentSystem;
 using Timberborn.BlockSystem;
+using Timberborn.Emptying;
 using Timberborn.EntitySystem;
 using Timberborn.Goods;
 using Timberborn.InventorySystem;
 using Timberborn.Persistence;
+using Timberborn.StockpilePrioritySystem;
 using Timberborn.Stockpiles;
 using Timberborn.TemplateSystem;
 using Timberborn.TickSystem;
@@ -54,8 +56,6 @@ namespace TimberbornAttachedStorage
             typeof(StorableGoodRegistry).GetField("_storableGoods", Private);
         private static bool CanExtend => SetCapacity != null && AllowedGoodsField != null && StorableGoodsField != null;
         private const int ScanEveryTicks = 25;
-        // Fast scan: safety rescan for changes no event reports (a building's inventory turned on or off).
-        private const int SlowScanEveryTicks = 250;
         private const int MoveEveryTicks = 5;
 
         private readonly List<Inventory> _targets = new List<Inventory>();
@@ -64,15 +64,16 @@ namespace TimberbornAttachedStorage
         // building inventory -> (good, capacity added); what Shrink must give back
         private readonly Dictionary<Inventory, List<GoodAmount>> _extended = new Dictionary<Inventory, List<GoodAmount>>();
         private readonly List<Inventory> _gone = new List<Inventory>();
-        // Every neighbour inventory, enabled or not: switching one on or off marks this storage for a rescan.
-        private readonly HashSet<Inventory> _watched = new HashSet<Inventory>();
-        private readonly HashSet<Inventory> _seen = new HashSet<Inventory>();
+        private readonly NeighbourWatch _watch;
         private IBlockService _blockService;
         private AttachedSupplySettings _settings;
         private AttachedStorageRegistry _registry;
         private string _rowLabel;
         private Stockpile _stockpile;
         private SingleGoodAllower _allower;
+        private Emptiable _emptiable;
+        private GoodSupplier _supplier;
+        private bool _closed; // see AttachedStorage
         private string _extendedGood;
         private BlockObject _blockObject;
         private bool? _shareOverride;
@@ -81,12 +82,18 @@ namespace TimberbornAttachedStorage
         private bool _matching;
         private int _tick;
         private bool _leftToAttachedStorage;
-        private int _lastLoggedCount = -1;
+        private int _lastLoggedCount;
+        private bool _registered;
+        private AttachedSupplyNeighbourhood _neighbourhood;
         private bool _dirty = true;
         private static int _stagger;
         private static int _moveLogs;
 
         public bool SupplyEnabled => _attachOverride ?? (_entranceFaces || _settings.AttachByDefault);
+        /// <summary>"Empty goods to other warehouses" is on: no room for goods meanwhile, see <see cref="AttachedStorage.Emptying"/>.</summary>
+        public bool Emptying => _emptiable != null && _emptiable.IsMarkedForEmptying;
+        /// <summary>"Supply goods to other warehouses" is on, see <see cref="AttachedStorage.Supplying"/>.</summary>
+        public bool Supplying => _supplier != null && _supplier.IsSupplying;
         public bool EntranceFaces => _entranceFaces;
         /// <summary>True when a touching building takes a good this storage can hold.</summary>
         public bool HasMatchingBuilding => _matching;
@@ -97,6 +104,7 @@ namespace TimberbornAttachedStorage
         {
             get
             {
+                if (_closed) return false;
                 foreach (var added in _extended.Values)
                 {
                     if (added.Count > 0) return true;
@@ -105,7 +113,7 @@ namespace TimberbornAttachedStorage
             }
         }
         /// <summary>Attached beside a building that uses several goods it can hold, and none is picked, so it adds no room yet.</summary>
-        public bool NeedsPick => SupplyEnabled && _matching && !AddsRoom && _allower != null && !_allower.HasAllowedGood;
+        public bool NeedsPick => SupplyEnabled && !Emptying && _matching && !AddsRoom && _allower != null && !_allower.HasAllowedGood;
         /// <summary>What it holds for its own window: its share of the buildings' stock, plus goods still in the storage itself.</summary>
         public int ShownStock
         {
@@ -123,15 +131,19 @@ namespace TimberbornAttachedStorage
         public int ExtraCapacity => _stockpile?.Inventory?.Capacity ?? 0;
         public int MovedTotal { get; private set; }
         public bool LeftToAttachedStorage => _leftToAttachedStorage;
-        public string RowLabel => _rowLabel ?? (_rowLabel = AttachedStorageRules.PlainLabel(GetComponent<TemplateSpec>()?.TemplateName)
+        public string RowLabel => _rowLabel ?? (_rowLabel = AttachedStorageRules.NameOf(_blockObject)
                                                               + " (" + AttachedStorageRules.Dimensions(_blockObject) + ")");
 
         public IReadOnlyList<GoodAmount> AddedTo(Inventory host) =>
             _extended.TryGetValue(host, out var added) ? added : (IReadOnlyList<GoodAmount>)System.Array.Empty<GoodAmount>();
 
+        public AttachedSupply() => _watch = new NeighbourWatch(MarkDirty);
+
         [Inject]
-        public void InjectDependencies(IBlockService blockService, AttachedSupplySettings settings, AttachedStorageRegistry registry)
+        public void InjectDependencies(IBlockService blockService, AttachedSupplySettings settings, AttachedStorageRegistry registry,
+            AttachedSupplyNeighbourhood neighbourhood)
         {
+            _neighbourhood = neighbourhood;
             _blockService = blockService;
             _settings = settings;
             _registry = registry;
@@ -142,20 +154,32 @@ namespace TimberbornAttachedStorage
             _stockpile = GetComponent<Stockpile>();
             _blockObject = GetComponent<BlockObject>();
             _allower = GetComponent<SingleGoodAllower>();
-            if (_allower != null) _allower.DisallowedGoodsChanged += (sender, e) => _dirty = true; // another good picked
+            if (_allower != null) _allower.DisallowedGoodsChanged += (sender, e) => MarkDirty(); // another good picked
             // The built-in attached storages are handled by AttachedStorage, not here.
-            _tick = _stagger++ % SlowScanEveryTicks; // spread the safety rescans over ticks
+            _tick = _stagger++ % ScanEveryTicks; // spread the scans over ticks
             _leftToAttachedStorage = AttachedStorageRules.IsAttachedStorage(_blockObject); // name list or AttachedStorageSpec
+            if (_leftToAttachedStorage) DisableComponent(); // no ticks
+            _emptiable = GetComponent<Emptiable>();
+            _supplier = GetComponent<GoodSupplier>();
+            if (_leftToAttachedStorage || _emptiable == null) return;
+            // An attached storage is awake, so this is enough; one that is asleep has no room to take back.
+            _emptiable.MarkedForEmptying += (sender, e) => _dirty = true;
+            _emptiable.UnmarkedForEmptying += (sender, e) => _dirty = true;
         }
 
-        /// <summary>Something next to this storage was built, finished or removed: look again on the next tick.</summary>
-        public void MarkDirty() => _dirty = true;
+        /// <summary>Something next to this storage was built, finished or removed: wake up and look again on the next tick.</summary>
+        public void MarkDirty()
+        {
+            _dirty = true;
+            if (!_leftToAttachedStorage && !Enabled) EnableComponent();
+        }
 
         public void SetSupply(bool value)
         {
             _attachOverride = value;
             UpdateExtensions();
             ApplyShare();
+            MarkDirty(); // it may be asleep
         }
 
         public void SetShare(bool value)
@@ -169,7 +193,12 @@ namespace TimberbornAttachedStorage
             if (_leftToAttachedStorage) return;
             var inventory = _stockpile.Inventory;
             if (!_blockObject.IsFinished || inventory == null || !inventory.Enabled) return;
-            var scan = _dirty || _tick % (_settings.FastScan ? SlowScanEveryTicks : ScanEveryTicks) == 0;
+            if (!_registered)
+            {
+                _registered = true;
+                _neighbourhood.Add(this);
+            }
+            var scan = _dirty || (!_settings.FastScan && _tick % ScanEveryTicks == 0);
             _tick++;
             if (scan)
             {
@@ -177,7 +206,7 @@ namespace TimberbornAttachedStorage
                 Rescan();
                 UpdateExtensions();
                 ApplyShare();
-                if (_targets.Count != _lastLoggedCount)
+                if (SupplyEnabled && _targets.Count != _lastLoggedCount)
                 {
                     _lastLoggedCount = _targets.Count;
                     Debug.Log("[AttachedSupply] Storage at " + _blockObject.Coordinates + " touches " + _targets.Count
@@ -185,7 +214,11 @@ namespace TimberbornAttachedStorage
                         + _stockpile.Inventory.PublicOutput);
                 }
             }
-            if (SupplyEnabled && _targets.Count > 0 && _tick % MoveEveryTicks == 0) Move(inventory);
+            if (SupplyEnabled && _targets.Count > 0)
+            {
+                if (_tick % MoveEveryTicks == 0 && !Emptying) Move(inventory);
+            }
+            else if (_settings.FastScan) DisableComponent(); // nothing to feed: no ticks until MarkDirty
         }
 
         /// <summary>Attaches as soon as a save is loaded, so the windows are right while paused; the first tick does the rest.</summary>
@@ -201,7 +234,7 @@ namespace TimberbornAttachedStorage
         {
             _targets.Clear();
             _own.Clear();
-            _seen.Clear();
+            _watch.Found.Clear();
             _matching = false;
             _entranceFaces = false;
             // The entrance block and its doorstep: whichever lies outside this storage is the tile it faces.
@@ -219,7 +252,7 @@ namespace TimberbornAttachedStorage
                         if (other.GetComponent<Stockpile>() != null) continue; // storage never feeds storage
                         var inventories = other.GetComponent<Inventories>();
                         if (inventories == null) continue;
-                        foreach (var any in inventories.AllInventories) _seen.Add(any);
+                        foreach (var any in inventories.AllInventories) _watch.Found.Add(any);
                         foreach (var inventory in inventories.EnabledInventories)
                         {
                             if (!inventory.IsInput || _targets.Contains(inventory)) continue;
@@ -231,28 +264,8 @@ namespace TimberbornAttachedStorage
                     }
                 }
             }
-            Watch(_seen);
+            _watch.Update();
         }
-
-        private void Watch(HashSet<Inventory> now)
-        {
-            _gone.Clear();
-            foreach (var inventory in _watched) if (!now.Contains(inventory)) _gone.Add(inventory);
-            foreach (var inventory in _gone)
-            {
-                _watched.Remove(inventory);
-                inventory.InventoryEnabled -= OnNeighbourSwitched;
-                inventory.InventoryDisabled -= OnNeighbourSwitched;
-            }
-            foreach (var inventory in now)
-            {
-                if (!_watched.Add(inventory)) continue;
-                inventory.InventoryEnabled += OnNeighbourSwitched;
-                inventory.InventoryDisabled += OnNeighbourSwitched;
-            }
-        }
-
-        private void OnNeighbourSwitched(object sender, System.EventArgs e) => _dirty = true;
 
         private void ApplyShare()
         {
@@ -290,6 +303,14 @@ namespace TimberbornAttachedStorage
 
         private void UpdateExtensions()
         {
+            // Emptying was switched: give everything back, then attach again with or without room for goods.
+            if (Emptying != _closed)
+            {
+                _gone.Clear();
+                _gone.AddRange(_extended.Keys);
+                foreach (var target in _gone) Shrink(target);
+                _closed = Emptying;
+            }
             var picked = GoodToExtend();
             var changed = picked != _extendedGood;
             _extendedGood = picked;
@@ -318,7 +339,8 @@ namespace TimberbornAttachedStorage
             }
             _extended[target] = added; // remembered even when empty, so the building is not rescanned every time
             if (added.Count == 0) return;
-            Change(target, added, 1);
+            Change(target, added, 1, _closed);
+            if (_closed) return;
             _registry.Add(target, this);
             Debug.Log("[AttachedSupply] Storage at " + _blockObject.Coordinates + " adds " + storage.Capacity + " capacity for "
                 + _extendedGood + " to " + target.ComponentName + " at " + target.GetComponent<BlockObject>()?.Coordinates);
@@ -329,7 +351,7 @@ namespace TimberbornAttachedStorage
             var added = _extended[target];
             _extended.Remove(target);
             _registry.Remove(target, this);
-            if (added.Count > 0 && target != null) Change(target, added, -1);
+            if (added.Count > 0 && target != null) Change(target, added, -1, _closed);
         }
 
         private bool Matches(Inventory target)
@@ -352,14 +374,16 @@ namespace TimberbornAttachedStorage
         }
 
         // Adds (sign 1) or removes (sign -1) the amounts from the building's per-good limits and its total capacity.
-        private static void Change(Inventory target, List<GoodAmount> amounts, int sign)
+        // An emptied storage (closed) changes the capacity only.
+        private static void Change(Inventory target, List<GoodAmount> amounts, int sign, bool closed)
         {
             var registry = AllowedGoodsField.GetValue(target);
             var list = (System.Collections.IList)StorableGoodsField.GetValue(registry);
             var total = 0;
             foreach (var amount in amounts)
             {
-                for (var i = 0; i < list.Count; i++)
+                if (closed) total += amount.Amount;
+                for (var i = 0; i < list.Count && !closed; i++)
                 {
                     var entry = (StorableGoodAmount)list[i];
                     if (entry.StorableGood.GoodId != amount.GoodId) continue;
@@ -370,12 +394,13 @@ namespace TimberbornAttachedStorage
                 }
             }
             SetCapacity.Invoke(target, new object[] { Mathf.Max(0, target.Capacity + sign * total) });
+            if (!closed) AttachedRoom.LimitChanged(target, amounts);
         }
 
         public void DeleteEntity()
         {
-            _seen.Clear();
-            Watch(_seen);
+            _neighbourhood.Remove(this);
+            _watch.Clear();
             _gone.Clear();
             _gone.AddRange(_extended.Keys);
             foreach (var target in _gone) Shrink(target);

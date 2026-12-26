@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
+using Timberborn.Goods;
 using Timberborn.InventorySystem;
 
 namespace TimberbornAttachedStorage
@@ -16,7 +17,12 @@ namespace TimberbornAttachedStorage
     {
         private static readonly FieldInfo DisallowerField =
             typeof(Inventory).GetField("_goodDisallower", BindingFlags.Instance | BindingFlags.NonPublic);
+        // What the game itself runs when a building's recipe changes its limits.
+        private static readonly MethodInfo OnLimitChanged =
+            typeof(Inventory).GetMethod("OnDisallowedGoodsChanged", BindingFlags.Instance | BindingFlags.NonPublic);
         private static readonly Dictionary<object, Entry> ByDisallower = new Dictionary<object, Entry>();
+
+        private static bool _patched;
 
         private sealed class Entry
         {
@@ -32,6 +38,7 @@ namespace TimberbornAttachedStorage
             if (!ByDisallower.TryGetValue(disallower, out var entry))
             {
                 if (amount <= 0) return;
+                EnsurePatched();
                 ByDisallower[disallower] = entry = new Entry { Inventory = target };
             }
             entry.Extra.TryGetValue(goodId, out var now);
@@ -41,7 +48,37 @@ namespace TimberbornAttachedStorage
             if (entry.Extra.Count == 0) ByDisallower.Remove(disallower);
         }
 
-        public static void Patch(Harmony harmony)
+        /// <summary>
+        /// Tells the building that its limits changed. The game looks for stock above a limit only when a recipe changes, so
+        /// without this its haulers would leave the goods of a removed or emptied storage where they are.
+        /// </summary>
+        public static void LimitChanged(Inventory target, List<GoodAmount> goods)
+        {
+            if (OnLimitChanged == null || !target.Enabled) return;
+            if (!target.HasUnwantedStock && target.UnwantedStockAmount() == 0) return;
+            foreach (var good in goods) OnLimitChanged.Invoke(target, new object[] { target, new DisallowedGoodsChangedEventArgs(good.GoodId) });
+        }
+
+        /// <summary>
+        /// Patches the game's limit check once, when the first storage adds room: towns without attached storage keep the
+        /// game's own method.
+        /// </summary>
+        public static void EnsurePatched()
+        {
+            if (_patched) return;
+            _patched = true;
+            try
+            {
+                Patch(new Harmony(AttachedStorageModStarter.HarmonyId));
+            }
+            catch (Exception e)
+            {
+                // Without it a workshop keeps the recipe's own stock limit; the attached room stays unused.
+                UnityEngine.Debug.LogError("[AttachedStorage] Recipe limit patch failed; workshops keep the recipe's stock limit. " + e);
+            }
+        }
+
+        private static void Patch(Harmony harmony)
         {
             var type = AccessTools.TypeByName("Timberborn.Workshops.RecipeGoodDisallower");
             var method = type == null ? null : AccessTools.Method(type, "AllowedAmount", new[] { typeof(string) });

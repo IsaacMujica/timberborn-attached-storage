@@ -5,8 +5,8 @@ namespace TimberbornAttachedStorage
     public static class AttachedRoomMath
     {
         /// Allowed amount with attached room: a good the recipe doesn't allow (0) stays 0, and the result stays
-        /// between the recipe amount and the storable amount (so another mod that already added the room, like the
-        /// Grand Kitchen lines, isn't counted twice).
+        /// between the recipe amount and the storable amount (so another mod that already added the room, like
+        /// some kitchen mods, isn't counted twice).
         public static int WithRoom(int allowed, int extra, int storable) =>
             allowed <= 0 || extra <= 0 ? allowed : Math.Max(allowed, Math.Min(allowed + extra, storable));
 

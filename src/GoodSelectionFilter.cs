@@ -12,18 +12,11 @@ namespace TimberbornAttachedStorage
 {
     public sealed class AttachedStorageModStarter : IModStarter
     {
+        internal const string HarmonyId = "LocalAI.TimberbornAttachedStorage";
+
         public void StartMod(IModEnvironment environment)
         {
-            var harmony = new Harmony("LocalAI.TimberbornAttachedStorage");
-            try
-            {
-                AttachedRoom.Patch(harmony);
-            }
-            catch (Exception e)
-            {
-                // Without it a workshop keeps the recipe's own stock limit; the attached room stays unused.
-                UnityEngine.Debug.LogError("[AttachedStorage] Recipe limit patch failed; workshops keep the recipe's stock limit. " + e);
-            }
+            var harmony = new Harmony(HarmonyId);
             try
             {
                 StorageBox.Patch(harmony);

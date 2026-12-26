@@ -1,4 +1,5 @@
 using Timberborn.CoreUI;
+using Timberborn.Localization;
 using UnityEngine.UIElements;
 
 namespace TimberbornAttachedStorage
@@ -10,10 +11,12 @@ namespace TimberbornAttachedStorage
         private readonly DialogBoxShower _dialogBoxShower;
         private readonly VisualElementLoader _loader;
         private readonly AttachedSupplySettings _settings;
+        private readonly ILoc _loc;
 
         public AttachedSupplySettingsWindow(DialogBoxShower dialogBoxShower, VisualElementLoader loader,
-            AttachedSupplySettings settings)
+            AttachedSupplySettings settings, ILoc loc)
         {
+            _loc = loc;
             _dialogBoxShower = dialogBoxShower;
             _loader = loader;
             _settings = settings;
@@ -32,18 +35,15 @@ namespace TimberbornAttachedStorage
         public void Show()
         {
             var content = new VisualElement();
-            AddToggle(content, "Attach storage to touching buildings", _settings.AttachByDefault, v => _settings.AttachByDefault = v);
-            AddToggle(content, "Haulers can take goods from attached storage", _settings.ShareByDefault, v => _settings.ShareByDefault = v);
-            AddToggle(content, "Fast neighbour check (look only when a building next to it changes)", _settings.FastScan, v => _settings.FastScan = v);
-            AddToggle(content, "Spread attached storage checks over ticks (from the next load)", _settings.StaggerScan, v => _settings.StaggerScan = v);
-            AddToggle(content, "Building window: retry a missing row at most once a second", _settings.ThrottlePanelSearch, v => _settings.ThrottlePanelSearch = v);
+            AddToggle(content, _loc.T("AttachedStorage.SetAttach"), _settings.AttachByDefault, v => _settings.AttachByDefault = v);
+            AddToggle(content, _loc.T("AttachedStorage.SetShare"), _settings.ShareByDefault, v => _settings.ShareByDefault = v);
+            AddToggle(content, _loc.T("AttachedStorage.SetFastScan"), _settings.FastScan, v => _settings.FastScan = v);
+            AddToggle(content, _loc.T("AttachedStorage.SetStagger"), _settings.StaggerScan, v => _settings.StaggerScan = v);
+            AddToggle(content, _loc.T("AttachedStorage.SetThrottle"), _settings.ThrottlePanelSearch, v => _settings.ThrottlePanelSearch = v);
             _dialogBoxShower.Create()
-                .SetMessage("Attached Storage settings\n\nDefaults for every base game storage that touches a building "
-                    + "taking its goods. A storage whose entrance faces the building always attaches. Haulers off: "
-                    + "they still fill the storage, but its goods stay for the building. A storage's own checkboxes "
-                    + "override these defaults.")
+                .SetMessage(_loc.T("AttachedStorage.Settings") + "\n\n" + _loc.T("AttachedStorage.SettingsText"))
                 .AddContent(content)
-                .SetConfirmButton(() => { }, "Close")
+                .SetConfirmButton(() => { }, _loc.T("AttachedStorage.Close"))
                 .Show();
         }
     }

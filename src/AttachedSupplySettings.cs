@@ -34,7 +34,8 @@ namespace TimberbornAttachedStorage
         }
 
         /// <summary>On (default): a storage looks at its neighbours only when something next to it is built, finished or
-        /// removed, plus a slow safety check. Off: the 0.3.3 behaviour, a full look every 25 ticks.</summary>
+        /// removed, plus a slow safety check. Off: the 0.3.3 behaviour, a full look every 25 ticks.
+        /// Covers base game storage and attached storages.</summary>
         public bool FastScan
         {
             get => _fastScan ?? (_fastScan = _settings.GetSafeBool(FastScanKey, true)).Value;

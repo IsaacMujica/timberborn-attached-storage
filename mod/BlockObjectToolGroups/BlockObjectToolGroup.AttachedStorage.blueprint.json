@@ -1,0 +1,9 @@
+{
+  "BlockObjectToolGroupSpec": {
+    "Id": "AttachedStorage",
+    "Order": 21,
+    "NameLocKey": "ToolGroups.AttachedStorage",
+    "Icon": "Sprites/BottomBar/BuildingGroups/AttachedStorage",
+    "FallbackGroup": false
+  }
+}

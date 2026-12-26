@@ -1,6 +1,7 @@
 using Timberborn.BaseComponentSystem;
 using Timberborn.CoreUI;
 using Timberborn.EntityPanelSystem;
+using Timberborn.Localization;
 using UnityEngine.UIElements;
 
 namespace TimberbornAttachedStorage
@@ -12,13 +13,15 @@ namespace TimberbornAttachedStorage
         private const string ButtonLayout = "Game/EntityPanel/DebugButton";
         private readonly VisualElementLoader _loader;
         private readonly AttachedSupplySettingsWindow _settingsWindow;
+        private readonly ILoc _loc;
         private VisualElement _root;
         private Toggle _supply;
         private Toggle _share;
         private AttachedSupply _component;
 
-        public AttachedSupplyFragment(VisualElementLoader loader, AttachedSupplySettingsWindow settingsWindow)
+        public AttachedSupplyFragment(VisualElementLoader loader, AttachedSupplySettingsWindow settingsWindow, ILoc loc)
         {
+            _loc = loc;
             _loader = loader;
             _settingsWindow = settingsWindow;
         }
@@ -36,7 +39,7 @@ namespace TimberbornAttachedStorage
                 button = new Button();
                 buttonRow = button;
             }
-            button.text = "Attached Storage settings";
+            button.text = _loc.T("AttachedStorage.Settings");
             button.clicked += _settingsWindow.Show;
             _root.Add(buttonRow);
             _root.ToggleDisplayStyle(false);
@@ -71,11 +74,12 @@ namespace TimberbornAttachedStorage
             if (_component == null) return;
             // Shown only when a touching building takes one of this storage's goods.
             _root.ToggleDisplayStyle(_component.HasMatchingBuilding);
-            _supply.text = "Attach to touching building"
-                           + (_component.EntranceFaces ? " (entrance faces it)" : "")
-                           + (_component.AddsRoom ? ": +" + _component.ExtraCapacity + " capacity" : _component.NeedsPick ? ": pick a good" : "");
+            _supply.text = _loc.T("AttachedStorage.AttachBox")
+                           + (_component.EntranceFaces ? " " + _loc.T("AttachedStorage.EntranceFaces") : "")
+                           + (_component.AddsRoom ? ": " + _loc.T("AttachedStorage.AddedRoom", _component.ExtraCapacity) : _component.NeedsPick ? ": " + _loc.T("AttachedStorage.PickGood") : "")
+                           + (_component.AddsRoom && _component.Supplying ? ". " + _loc.T("AttachedStorage.NoteSupply", _loc.T("StockpilePriority.Supply"), _loc.T("StockpilePriority.Empty")) : "");
             _supply.SetValueWithoutNotify(_component.SupplyEnabled);
-            _share.text = "Haulers can take goods from it";
+            _share.text = _loc.T("AttachedStorage.ShareBox");
             _share.SetValueWithoutNotify(_component.Share);
         }
     }
