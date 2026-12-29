@@ -13,7 +13,8 @@ namespace TimberbornAttachedStorage
     /// <summary>
     /// Building window: the game's own row for a good keeps showing only the building's base amount
     /// (e.g. "Water 31 / 31"); right under it comes one row per attached storage ("Valve cistern (1x1x2) 65 / 100") and a total row
-    /// ("Total 96 / 131"). Stock is shared, so the base fills first, then each storage in order.
+    /// ("Total 96 / 131"). The base fills first, then each storage in order. A storage shared with other buildings
+    /// shows the room they leave for this one.
     /// On the storage's own window it says what it does.
     /// </summary>
     public sealed class AttachedStorageFragment : IEntityPanelFragment
@@ -75,7 +76,10 @@ namespace TimberbornAttachedStorage
             UpdateFragment();
         }
 
-        private string Note(AttachedStorage storage)
+        private string Note(AttachedStorage storage) =>
+            storage.Shared ? RoomNote(storage) + " " + _loc.T("AttachedStorage.NoteShared") : RoomNote(storage);
+
+        private string RoomNote(AttachedStorage storage)
         {
             if (storage.Emptying) return _loc.T("AttachedStorage.NoteEmptying");
             if (storage.WrongSide) return _loc.T("AttachedStorage.WrongSide");
@@ -125,7 +129,7 @@ namespace TimberbornAttachedStorage
         {
             if (_storage != null)
             {
-                _storage.SyncPriority();
+                _storage.SyncWindow();
                 _storageNote.Set(Note(_storage), "");
                 _outputRow.ToggleDisplayStyle(_storage.CanOutput);
                 _outputToggle.SetValueWithoutNotify(_storage.Output);
@@ -163,10 +167,9 @@ namespace TimberbornAttachedStorage
                 var extra = 0;
                 foreach (var storage in storages)
                 {
-                    var added = AttachedStorageRegistry.AmountAdded(storage, host, good);
-                    if (added <= 0) continue;
+                    if (!AttachedStorageRegistry.Adds(storage, host, good)) continue;
                     _storages.Add(storage);
-                    extra += added;
+                    extra += AttachedStorageRegistry.AmountAdded(storage, host, good);
                 }
                 if (_storages.Count == 0) continue;
                 var stock = host.AmountInStock(good);
@@ -176,13 +179,11 @@ namespace TimberbornAttachedStorage
                 rows.Used = true;
                 // The game's row shows "stock / total"; we make it the building's own part and put our rows under it.
                 if (!rows.Attach(_root, stock, total, baseLimit)) continue;
-                var before = 0;
                 var i = 0;
                 foreach (var storage in _storages)
                 {
                     var cap = AttachedStorageRegistry.AmountAdded(storage, host, good);
-                    rows.Line(i++).Set(storage.RowLabel, AttachedRoomMath.Held(stock, total, extra, before, cap) + " / " + cap);
-                    before += cap;
+                    rows.Line(i++).Set(storage.Shared ? _loc.T("AttachedStorage.SharedRow", storage.RowLabel) : storage.RowLabel, _registry.Held(host, storage, good) + " / " + cap);
                 }
                 rows.Line(i++).Set(_loc.T("AttachedStorage.Total"), stock + " / " + UnityEngine.Mathf.Max(total, extra));
                 rows.HideFrom(i);
@@ -302,9 +303,12 @@ namespace TimberbornAttachedStorage
                 if (total != null)
                 {
                     keep.Add(total);
+                    total.style.display = DisplayStyle.Flex; // hidden in the game's row of a good outside the recipe
                     foreach (var sibling in gameAmount.parent.Children())
                     {
-                        if (sibling is Label slash && slash.text == "/") keep.Add(copies[slash]);
+                        if (!(sibling is Label slash) || slash.text != "/") continue;
+                        keep.Add(copies[slash]);
+                        copies[slash].style.display = DisplayStyle.Flex;
                     }
                 }
                 // The good's icon: the last leaf with a picture before the name.
@@ -396,6 +400,8 @@ namespace TimberbornAttachedStorage
             private bool StillOurs(int stock, int total)
             {
                 if (_stock == null || _stock.panel == null) return false;
+                // The game hides a good the building neither has nor uses now (another recipe's), so ours go too.
+                if (_gameRow != null && _gameRow.resolvedStyle.display == DisplayStyle.None) return false;
                 if (_total == null) return _stock.text == stock + " / " + total || _stock.text == _written;
                 return _total.text == total.ToString() || _total.text == _written;
             }
@@ -429,22 +435,33 @@ namespace TimberbornAttachedStorage
             {
                 var top = fragmentRoot;
                 while (top.parent != null) top = top.parent;
-                var withoutLimit = false;
+                VisualElement withoutLimit = null;
+                var gameRows = false;
                 foreach (var row in top.Query<VisualElement>("InventoryInformationalRow").ToList())
                 {
-                    if (row.Q<Label>("Name")?.text != _goodName || !IsShown(row)) continue;
+                    if (!IsShown(row)) continue;
+                    gameRows = true;
+                    if (row.Q<Label>("Name")?.text != _goodName) continue;
                     var limit = row.Q<Label>("Limit");
-                    if (limit == null || !IsShown(limit))
+                    if (limit == null) continue;
+                    if (!IsShown(limit))
                     {
-                        withoutLimit = true;
+                        if (withoutLimit == null) withoutLimit = row;
                         continue;
                     }
                     _stock = row.Q<Label>("Amount");
                     _total = limit;
                     return true;
                 }
-                // A good outside the recipe the window shows: its amount stands alone, nothing to split.
-                if (withoutLimit) return false;
+                // A good outside the recipe the window shows: its amount stands alone. It becomes the building's own part and our
+                // rows come under it, so every attached storage is listed, also those for the building's other recipes.
+                if (withoutLimit != null)
+                {
+                    _stock = withoutLimit.Q<Label>("Amount");
+                    _total = withoutLimit.Q<Label>("Limit");
+                    return true;
+                }
+                if (gameRows) return false; // another good's row may show the same amounts
                 var labels = top.Query<Label>().ToList();
                 var one = stock + " / " + total;
                 foreach (var label in labels)
@@ -470,7 +487,7 @@ namespace TimberbornAttachedStorage
                         return true;
                     }
                 }
-                if (_misses == 3 && _missLogs < 10) // the fourth miss: not just the first frames of a window
+                if (_misses == 4 && _missLogs < 10) // the first miss after the one second wait: not just a window whose rows are being rebuilt
                 {
                     _missLogs++;
                     UnityEngine.Debug.Log("[AttachedStorage] Panel row '" + one + "' not found in the entity panel.");

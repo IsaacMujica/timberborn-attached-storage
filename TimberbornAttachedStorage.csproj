@@ -2,7 +2,7 @@
   <!-- Game DLLs are referenced in place (Private=false); nothing from the game is copied into this repo or the package. -->
   <PropertyGroup>
     <TargetFramework>netstandard2.1</TargetFramework>
-    <Version>0.4.6.3</Version>
+    <Version>0.4.9.5</Version>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <Nullable>disable</Nullable>
     <LangVersion>latest</LangVersion>
@@ -18,7 +18,7 @@
     <EmbeddedResource Include="ToolbarGroup.txt" LogicalName="ToolbarGroup.txt" />
   </ItemGroup>
   <ItemGroup>
-    <GameReference Include="UnityEngine.CoreModule;UnityEngine.UIElementsModule;Bindito.Core;Timberborn.BaseComponentSystem;Timberborn.EntitySystem;Timberborn.InventorySystem;Timberborn.Stockpiles;Timberborn.StockpilePrioritySystem;Timberborn.BlockSystem;Timberborn.Buildings;Timberborn.Goods;Timberborn.GoodsUI;Timberborn.Common;Timberborn.TickSystem;Timberborn.Persistence;Timberborn.WorldPersistence;Timberborn.TemplateInstantiation;Timberborn.EntityPanelSystem;Timberborn.CoreUI;Timberborn.SingletonSystem;Timberborn.ToolButtonSystem;Timberborn.SettingsSystem;Timberborn.TemplateSystem;Timberborn.ModManagerScene;Timberborn.Hauling;Timberborn.Emptying;Timberborn.Navigation;Timberborn.BuildingsReachability;Timberborn.GameDistricts;Timberborn.BlueprintSystem;Timberborn.Localization;Timberborn.LocalizationSerialization;System.Collections.Immutable" />
+    <GameReference Include="UnityEngine.CoreModule;UnityEngine.UIElementsModule;Bindito.Core;Timberborn.BaseComponentSystem;Timberborn.EntitySystem;Timberborn.InventorySystem;Timberborn.Stockpiles;Timberborn.StockpilePrioritySystem;Timberborn.BlockSystem;Timberborn.Coordinates;Timberborn.Buildings;Timberborn.Goods;Timberborn.GoodsUI;Timberborn.Common;Timberborn.TickSystem;Timberborn.Persistence;Timberborn.WorldPersistence;Timberborn.TemplateInstantiation;Timberborn.EntityPanelSystem;Timberborn.CoreUI;Timberborn.SingletonSystem;Timberborn.ToolButtonSystem;Timberborn.SettingsSystem;Timberborn.TemplateSystem;Timberborn.ModManagerScene;Timberborn.Hauling;Timberborn.Emptying;Timberborn.Navigation;Timberborn.BuildingsReachability;Timberborn.GameDistricts;Timberborn.BlueprintSystem;Timberborn.Localization;Timberborn.LocalizationSerialization;System.Collections.Immutable" />
     <Reference Include="@(GameReference)" HintPath="$(TimberbornManagedDirectory)/%(Identity).dll" Private="false" />
     <Reference Include="0Harmony" HintPath="$(TimberbornHarmonyDirectory)/0Harmony.dll" Private="false" />
   </ItemGroup>

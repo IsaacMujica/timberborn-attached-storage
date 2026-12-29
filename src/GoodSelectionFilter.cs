@@ -28,6 +28,15 @@ namespace TimberbornAttachedStorage
             }
             try
             {
+                FillLook.Patch(harmony);
+            }
+            catch (Exception e)
+            {
+                // Without it an attached storage looks empty in the town, whatever it holds.
+                UnityEngine.Debug.LogError("[AttachedStorage] Storage fill patch failed; attached storages look empty. " + e);
+            }
+            try
+            {
                 harmony.PatchAll(typeof(AttachedStorageModStarter).Assembly);
             }
             catch (Exception e)

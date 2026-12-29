@@ -72,6 +72,8 @@ internal static class EmptyingCheck
                 room.Add((object)Amount("Log", 100));
                 change.Invoke(null, new object[] { mill, room, sign, closed });
             }
+            int Shown(object mill) => (int)mod.GetType("TimberbornAttachedStorage.AttachedStorageRegistry")!.GetMethod("HeldEmptied", F)!
+                .Invoke(null, new object[] { mill, (object)Amount("Log", 100) })!;
             void Attach(object mill, bool closed) => Change(mill, 1, closed);
             void Detach(object mill, bool closed) => Change(mill, -1, closed);
             void Switch(object mill, bool toEmpty) // as UpdateExtensions does
@@ -79,6 +81,16 @@ internal static class EmptyingCheck
                 Detach(mill, !toEmpty);
                 Attach(mill, toEmpty);
             }
+
+            // The Dye House takes and makes Rust Red in different recipes, so the game lists it twice; the first entry counts.
+            var twice = Mill(0);
+            var entries = inventoryType.GetField("_allowedGoods", F)!.GetValue(twice)!;
+            entries.GetType().GetMethod("Add", F, new[] { storableAmountType })!.Invoke(entries, new[] { Activator.CreateInstance(storableAmountType,
+                storableType.GetMethod("CreateAsTakeable")!.Invoke(null, new object[] { "Log" }), 13) });
+            Attach(twice, false);
+            check(twice.LimitedAmount("Log") == 113 && twice.Capacity == 126, kind + ": a good listed twice gets the room once");
+            Detach(twice, false);
+            check(twice.LimitedAmount("Log") == 13 && twice.Capacity == 26, kind + ": and gives it back once");
 
             var one = Mill(0);
             Attach(one, false);
@@ -90,12 +102,14 @@ internal static class EmptyingCheck
             check(one.UnreservedCapacity("Log") == 0 && one.UnreservedCapacity("Plank") == 13, kind + ": no more logs come in, planks still fit");
             var away = Haul(one, 2);
             check(away == 40 && one.AmountInStock("Log") == 73, kind + ": two loads gone");
+            check(Shown(one) == 60, kind + ": and the storage shows the 60 it still holds, not 0");
             Switch(one, false);
             check(!one.HasUnwantedStock && Haul(one, 9) == 0 && one.AmountInStock("Log") + away == 113
                 && one.UnreservedCapacity("Log") == 40 && one.Capacity == 126, kind + ": switched off half way, the other 73 stay and the room is back once");
             Switch(one, true);
             away += Haul(one, 99);
             check(one.AmountInStock("Log") == 13 && away == 100 && !one.HasUnwantedStock, kind + ": emptied to the building's own 13, 100 carried away");
+            check(Shown(one) == 0, kind + ": and the storage shows 0");
             Detach(one, true);
             check(one.Capacity == 26 && one.LimitedAmount("Log") == 13, kind + ": removed while emptying, the building is as built");
 
@@ -104,6 +118,7 @@ internal static class EmptyingCheck
             Attach(two, false);
             two.GiveExisting(Amount("Log", 213));
             Switch(two, true);
+            check(Shown(two) == 100, kind + ": two racks, one emptied: it shows its own 100");
             check(Haul(two, 99) == 100 && two.AmountInStock("Log") == 113 && two.LimitedAmount("Log") == 113 && two.Capacity == 226,
                 kind + ": two racks, one emptied: the other keeps its 100");
             Switch(two, false);

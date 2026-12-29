@@ -35,8 +35,17 @@ if (args.Length > 0)
     Check(fld?.FieldType.Name == "IGoodDisallower", "Inventory._goodDisallower : IGoodDisallower");
     Check(inv.GetType("Timberborn.InventorySystem.Inventory")?.GetMethod("OnDisallowedGoodsChanged", F)?.GetParameters().Length == 2, "Inventory.OnDisallowedGoodsChanged(sender, e)");
     // Also pass the built TimberbornAttachedStorage.dll and 0Harmony.dll.
-    if (args.Length > 2) EmptyingCheck.Run(ctx, args[0], args[1], args[2], Check);
-    else Console.WriteLine("not run: emptying (needs the mod DLL and 0Harmony.dll)");
+    // Drawn fill level of an attached storage (FillLook).
+    var look = ctx.LoadFromAssemblyPath(Path.Combine(args[0], "Timberborn.StockpileVisualization.dll")).GetType("Timberborn.StockpileVisualization.StockpileVisualizers");
+    Check(look?.GetField("_currentVisualizer", F)?.FieldType.GetMethod("UpdateAmount", new[] { typeof(int) }) != null
+        && look.GetMethod("SetCurrentVisualizer", F) != null && look.GetMethod("OnInventoryChanged", F) != null, "StockpileVisualizers: _currentVisualizer.UpdateAmount(int), SetCurrentVisualizer, OnInventoryChanged");
+    if (args.Length > 2)
+    {
+        EmptyingCheck.Run(ctx, args[0], args[1], args[2], Check);
+        SharingCheck.Run(ctx, args[0], args[1], Check);
+        BelowCheck.Run(ctx, args[0], args[1], Check);
+    }
+    else Console.WriteLine("not run: emptying and sharing (needs the mod DLL and 0Harmony.dll)");
 }
 Console.WriteLine(fails == 0 ? "all passed" : fails + " failed");
 return fails == 0 ? 0 : 1;

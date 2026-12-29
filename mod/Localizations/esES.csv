@@ -123,6 +123,8 @@ AttachedStorage.NoteAny,"Añade {0} al edificio que toca. Los transportistas usa
 AttachedStorage.NoteIdle,"{0}: el edificio no usa ni produce este bien ahora. Elige otro bien para aprovechar este espacio.",
 AttachedStorage.NoteOutput,"Guarda {0} de {1} que produce el edificio que toca. Sus otros productos conservan su propio espacio. Los transportistas usan la entrada de ese edificio.",
 AttachedStorage.NoteInput,"Añade espacio para {0} de {1} al edificio que toca. Los transportistas usan la entrada de ese edificio.",
+AttachedStorage.NoteShared,"Los edificios que toca comparten este espacio.",
+AttachedStorage.SharedRow,"{0}, compartido",
 AttachedStorage.OutputBox,"Guarda los productos del edificio (salida)",
 AttachedStorage.Total,"Total",
 AttachedStorage.CannotPlace,"El almacén adosado debe encajar en un edificio que use lo que guarda: debajo de uno sin parte subterránea, contra una pared o sobre un tejado.",

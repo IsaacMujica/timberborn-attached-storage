@@ -29,7 +29,7 @@ namespace TimberbornAttachedStorage
             var supply = ____inventory.GetComponent<AttachedSupply>();
             int shown;
             if (storage != null && storage.IsAttachedType) shown = storage.ShownStock;
-            else if (supply != null && supply.AddsRoom) shown = supply.ShownStock;
+            else if (supply != null && supply.Attached) shown = supply.ShownStock;
             else return;
             ____capacityAmount.text = shown.ToString();
             ____progressBar.SetProgress((float)shown / capacity);

@@ -107,7 +107,7 @@
   },
   "ConstructionSiteProgressVisualizerSpec": {
     "ProgressThresholds": [
-      0.0
+      0.3
     ]
   },
   "Children": {
@@ -136,8 +136,28 @@
     },
     "#Unfinished": {
       "Children": {
-        "ConstructionBase2x2#nested": {
-          "BlueprintPath": "ConstructionBases/ConstructionBase2x2/ConstructionBase2x2.blueprint"
+        "ConstructionBase": {
+          "TimbermeshSpec": {
+            "Model": "Buildings/Storage/TankStore2x2x1/TankStore2x2x1.IronTeeth.ConstructionBase.Model"
+          },
+          "CollidersSpec": {
+            "BoxColliders": [
+              {
+                "Center": {
+                  "X": 1.0,
+                  "Y": 0.05,
+                  "Z": 1.0
+                },
+                "Size": {
+                  "X": 2,
+                  "Y": 0.1,
+                  "Z": 2
+                }
+              }
+            ],
+            "SphereColliders": [],
+            "CapsuleColliders": []
+          }
         },
         "ConstructionStage0": {
           "TimbermeshSpec": {

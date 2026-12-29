@@ -72,11 +72,13 @@ namespace TimberbornAttachedStorage
         public void UpdateFragment()
         {
             if (_component == null) return;
+            _component.SyncWindow();
             // Shown only when a touching building takes one of this storage's goods.
             _root.ToggleDisplayStyle(_component.HasMatchingBuilding);
             _supply.text = _loc.T("AttachedStorage.AttachBox")
                            + (_component.EntranceFaces ? " " + _loc.T("AttachedStorage.EntranceFaces") : "")
                            + (_component.AddsRoom ? ": " + _loc.T("AttachedStorage.AddedRoom", _component.ExtraCapacity) : _component.NeedsPick ? ": " + _loc.T("AttachedStorage.PickGood") : "")
+                           + (_component.Shared ? ". " + _loc.T("AttachedStorage.NoteShared") : "")
                            + (_component.AddsRoom && _component.Supplying ? ". " + _loc.T("AttachedStorage.NoteSupply", _loc.T("StockpilePriority.Supply"), _loc.T("StockpilePriority.Empty")) : "");
             _supply.SetValueWithoutNotify(_component.SupplyEnabled);
             _share.text = _loc.T("AttachedStorage.ShareBox");

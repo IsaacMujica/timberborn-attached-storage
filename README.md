@@ -2,7 +2,7 @@
 
 Attached Storage is a Timberborn mod with storage that adds room only to the building it touches. Put a tank, crate or rack against a workshop or leisure building and it becomes that building's own extra storage.
 
-[Steam Workshop page](https://steamcommunity.com/sharedfiles/filedetails/?id=3860053034) · [All my Timberborn mods](https://github.com/IsaacMujica/timberborn-mods)
+[Steam Workshop page](https://steamcommunity.com/sharedfiles/filedetails/?id=3860053034) · [mod.io page](https://mod.io/g/timberborn/m/attached-storage) · [All my Timberborn mods](https://github.com/IsaacMujica/timberborn-mods)
 
 ![All 37 storage buildings](screens/01-all-storage-buildings.png)
 
@@ -12,6 +12,7 @@ Attached Storage is a Timberborn mod with storage that adds room only to the bui
 - Base game tanks, warehouses and piles can attach too.
 - Storage can hold what a building takes or what it makes.
 - The building's window shows how much each attached storage holds.
+- A storage that touches several buildings shares its room between them.
 
 ## Requirements
 
@@ -32,11 +33,12 @@ Attached Storage is a Timberborn mod with storage that adds room only to the bui
 
 ### Attaching
 
-- The mod's own storages can only be placed touching a building that takes a good they hold. On a side they need a wall, and only their flat back, the side opposite the entrance, attaches to it. Under a building they need one with no underground part. On top they need a roof.
+- The mod's own storages can only be placed touching a building that takes a good they hold. On a side they need a wall, and only their flat back, the side opposite the entrance, attaches to it. Under a building they need one with no part below ground, so not a pump or a pool. A storage that is already there keeps working. On top they need a roof.
 - Haulers don't use their own entrance. They fill them through the building's entrance, and they count as connected when the building is.
 - They have their own group in the toolbar. With Better Toolbar installed they stay in the base game Storage group, where Better Toolbar sorts them.
-- Base game storage attaches when **Attach to touching building** is ticked in its window, or when its entrance faces the building. It can still be unticked. It adds room for one good: the one picked in the storage, or the only one that both can hold. While the building doesn't use that good, it stays normal storage.
+- Base game storage attaches when **Attach to touching building** is ticked in its window, or when its entrance faces the building. It can still be unticked. It adds room for one good: the one picked in the storage, or the only one that both can hold. While the building doesn't use that good, it stays normal storage. While attached it counts as connected through the building, follows the building's **Prioritized by haulers** choice, and its model shows the goods the building holds in its added room.
 - Storage never feeds other storage, and only finished buildings are fed. Several storages can attach to one building.
+- A storage that touches several buildings shares its room between them. Each may fill what the others don't use, and goods on their way count too. A building that runs short of its own room's goods gets them from the shared storage (input mode). In a save from before 0.4.8.0, where each building could fill the whole room, nothing is lost: the extra goods are used up first.
 - Each storage attaches while a save loads, or on the first game tick after it is finished. It checks again every 25 ticks, and searches its neighbours only when one of them changed, plus every 250 ticks to be safe ("Fast neighbour check" off: every 25 ticks). Base game storage with nothing to feed does no work in between.
 - A storage can be placed against a building that is still a construction site. It attaches when both are finished.
 
@@ -101,7 +103,6 @@ A storage that attaches to nothing on its first check logs why, once: `[Attached
 ## Known limitations
 
 - Picking another good in an attached base game storage while the game is paused shows the previous good's number until the game runs. Only the shown number is old; no goods move.
-- Most in-game testing was done with Folktails. With Iron Teeth, storages were loaded, saved and shown correctly beside a workshop, but not every building was tried.
 - Emptying a storage that holds a building's products wasn't tried in the game.
 
 ## Build it yourself
@@ -128,7 +129,7 @@ Post in the Discussions tab of the [Workshop page](https://steamcommunity.com/sh
 
 ## About
 
-- Version described: 0.4.6.3. The version history is in the Workshop page's Change Notes.
+- Version described: 0.4.9.5. The version history is in the Workshop page's Change Notes.
 - Made with the help of AI: AI tools were used to write, test and document this mod.
 - Licence: [MIT](LICENSE). You may reuse and change this code if you keep the copyright notice. It covers this repository only, not the game or other mods.
 - This is a fan-made mod. It is not made or endorsed by Mechanistry.

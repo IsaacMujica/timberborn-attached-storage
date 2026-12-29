@@ -5,7 +5,6 @@ using Timberborn.BlockSystem;
 using Timberborn.BuildingsReachability;
 using Timberborn.Emptying;
 using Timberborn.EntitySystem;
-using Timberborn.GameDistricts;
 using Timberborn.Goods;
 using Timberborn.Hauling;
 using Timberborn.InventorySystem;
@@ -23,8 +22,8 @@ namespace TimberbornAttachedStorage
     /// <summary>
     /// Added to every attached-storage building (see <see cref="AttachedStorageRules"/>). It is not city storage: while it
     /// touches a finished building, that building's input inventory gets the storage's capacity for every good both can hold,
-    /// so haulers deliver through the building's own entrance. The storage itself takes no deliveries and offers nothing to
-    /// haulers. Undone when the building goes away or the storage is deleted. Main thread only (Tick).
+    /// so haulers deliver through the building's own entrance. Several buildings share it, see <see cref="SharedRoom"/>.
+    /// The storage itself takes no deliveries and offers nothing to haulers. Undone when the building goes away or the storage is deleted. Main thread only (Tick).
     /// </summary>
     public sealed class AttachedStorage : TickableComponent, IAwakableComponent, IDeletableEntity, IUnconnectedBuildingBlocker, IAttachedPart, IPersistentEntity, IPostLoadableEntity
     {
@@ -54,16 +53,18 @@ namespace TimberbornAttachedStorage
         private readonly List<Inventory> _targets = new List<Inventory>();
         private readonly Dictionary<Inventory, List<GoodAmount>> _extended = new Dictionary<Inventory, List<GoodAmount>>();
         private readonly List<Inventory> _gone = new List<Inventory>();
+        private readonly SharedRoom _room;
         private IBlockService _blockService;
         private AttachedStorageRegistry _registry;
         private AttachedSupplySettings _settings;
         private Stockpile _stockpile;
         private SingleGoodAllower _allower;
-        private HaulPrioritizable _priority;
+        private HostLink _link;
+        private object _fillDriver;
+        private int _drawnStock = -1;
         private Emptiable _emptiable;
         private GoodSupplier _supplier;
         private bool _closed; // what is in _extended was attached while emptying: capacity only, no room for goods
-        private bool? _lastPriority;
         private string _extendedGood;
         private readonly List<string> _shared = new List<string>();
         private readonly List<string> _planned = new List<string>();
@@ -103,11 +104,10 @@ namespace TimberbornAttachedStorage
         private bool _touchesWrongSide;
         private readonly NeighbourWatch _watch;
         private static int _stagger;
-        private bool _hostConnected;
         private bool _reported;
 
         /// <summary>Haulers and builders reach it through its building's entrance, so it counts as connected while that building is.</summary>
-        public bool IsUnconnectedBlocked => _hostConnected;
+        public bool IsUnconnectedBlocked => _link != null && _link.Connected;
         public event System.EventHandler IsUnconnectedBlockedChanged;
 
         public BlockObject BlockObject => _blockObject;
@@ -164,7 +164,10 @@ namespace TimberbornAttachedStorage
                 foreach (var pair in _extended)
                 {
                     if (!pair.Key) continue;
-                    foreach (var added in pair.Value) shown += _registry.Held(pair.Key, this, added.GoodId);
+                    foreach (var added in pair.Value)
+                    {
+                        shown += _closed ? AttachedStorageRegistry.HeldEmptied(pair.Key, added) : _registry.Held(pair.Key, this, added.GoodId);
+                    }
                 }
                 return Mathf.Min(shown, Capacity);
             }
@@ -194,9 +197,16 @@ namespace TimberbornAttachedStorage
             _gone.AddRange(_extended.Keys);
             foreach (var target in _gone) Shrink(target);
             _tick = 0;
+            AttachNow();
         }
 
-        public AttachedStorage() => _watch = new NeighbourWatch(MarkDirty);
+        public AttachedStorage()
+        {
+            _watch = new NeighbourWatch(MarkDirty);
+            _room = new SharedRoom(this, _extended, (target, amounts) => Change(target, amounts, 1, false));
+        }
+
+        public bool Shared => _room.Active;
 
         /// <summary>Something next to this storage was built, finished, removed or switched: search again on the next check.</summary>
         public void MarkDirty() => _dirty = true;
@@ -214,7 +224,7 @@ namespace TimberbornAttachedStorage
         {
             _stockpile = GetComponent<Stockpile>();
             _allower = GetComponent<SingleGoodAllower>();
-            _priority = GetComponent<HaulPrioritizable>();
+            _link = new HostLink(GetComponent<HaulPrioritizable>());
             _blockObject = GetComponent<BlockObject>();
             _emptiable = GetComponent<Emptiable>();
             _supplier = GetComponent<GoodSupplier>();
@@ -245,6 +255,7 @@ namespace TimberbornAttachedStorage
             if (!IsAttachedType) return;
             var inventory = _stockpile?.Inventory;
             if (!_blockObject.IsFinished || inventory == null || !inventory.Enabled) return;
+            _room.Tick(_registry, Capacity);
             // The first scan comes at once (after a load or when just built); later ones are spread over ticks.
             if (_tick++ % ScanEveryTicks != 0 && _scanned) return;
             _scanned = true;
@@ -260,17 +271,22 @@ namespace TimberbornAttachedStorage
                 _reported = true;
                 ReportIfUnattached();
             }
-            if (!Emptying) HandOverStock(inventory); // else haulers empty the storage itself too
+            if (Emptying) return; // haulers empty the storage itself too
+            HandOverStock(inventory);
+            if (!_output) _room.PassOn(_registry);
         }
 
         /// <summary>
         /// Attaches as soon as a save is loaded, so the windows are right while the game is still paused. Every building is
         /// already finished and its inventories enabled here. No goods move until the first tick.
         /// </summary>
-        public void PostLoadEntity()
+        public void PostLoadEntity() => AttachNow();
+
+        // Stays marked, so the next tick does the rest.
+        private void AttachNow()
         {
             var inventory = _stockpile?.Inventory;
-            if (IsAttachedType && _blockObject.IsFinished && inventory != null && inventory.Enabled && Attach(inventory, true)) SyncPriority(); // stays dirty for the first tick
+            if (IsAttachedType && _blockObject.IsFinished && inventory != null && inventory.Enabled && Attach(inventory, true)) SyncPriority();
         }
 
         // Finds the buildings it touches (search, else the ones found last) and gives them its room; false when a game update
@@ -382,52 +398,42 @@ namespace TimberbornAttachedStorage
             _extendedGood = selected;
         }
 
-        // "Prioritized by haulers" on the storage and on its building stay the same, since haulers fill the storage through the building.
-        // Called on every scan, and by the storage's window on every frame: a click there also counts while the game is paused.
-        public void SyncPriority()
-        {
-            if (_priority == null || _targets.Count == 0) return;
-            var mine = _priority.Prioritized;
-            if (!_lastPriority.HasValue)
-            {
-                // First look (load or new storage): prioritized if either side already is.
-                foreach (var target in _targets)
-                {
-                    if (PriorityOf(target)?.Prioritized == true) mine = true;
-                }
-                _priority.Prioritized = mine;
-            }
-            else if (mine == _lastPriority.Value)
-            {
-                // Unchanged here: follow a change made on the building.
-                foreach (var target in _targets)
-                {
-                    var host = PriorityOf(target);
-                    if (host != null && host.Prioritized != mine) { mine = host.Prioritized; break; }
-                }
-                _priority.Prioritized = mine;
-            }
-            foreach (var target in _targets)
-            {
-                var host = PriorityOf(target);
-                if (host != null && host.Prioritized != mine) host.Prioritized = mine;
-            }
-            _lastPriority = mine;
-        }
+        /// <summary>"Prioritized by haulers" on the storage and on its building stay the same, see <see cref="HostLink"/>.</summary>
+        public void SyncPriority() => _link.SyncPriority(_targets);
 
-        // A building found on the last scan may be gone by now.
-        private static HaulPrioritizable PriorityOf(Inventory target) => target ? target.GetComponent<HaulPrioritizable>() : null;
+        /// <summary>
+        /// Called by its window on every frame, so another picked good, "Empty goods" and "Prioritized by haulers" count at once,
+        /// also while the game is paused.
+        /// </summary>
+        public void SyncWindow()
+        {
+            var picked = _allower != null && _allower.HasAllowedGood ? _allower.AllowedGood : null;
+            if (picked != _extendedGood || Emptying != _closed) AttachNow();
+            SyncPriority();
+        }
 
         private void SyncConnection()
         {
-            var connected = false;
-            foreach (var target in _targets)
-            {
-                if (target.GetComponent<DistrictBuilding>()?.InstantDistrict != null) { connected = true; break; }
-            }
-            if (connected == _hostConnected) return;
-            _hostConnected = connected;
-            IsUnconnectedBlockedChanged?.Invoke(this, System.EventArgs.Empty);
+            if (_link.SyncConnection(_targets)) IsUnconnectedBlockedChanged?.Invoke(this, System.EventArgs.Empty);
+        }
+
+        /// <summary>
+        /// Draws what it holds in the storage itself, see <see cref="FillLook"/>. Always right after the game drew the storage's
+        /// own stock, else only when the number changed.
+        /// </summary>
+        internal void DrawStock(bool always)
+        {
+            if (_stockpile?.Inventory == null) return;
+            var shown = ShownStock;
+            if (!always && shown == _drawnStock) return;
+            _drawnStock = shown;
+            FillLook.Draw(_fillDriver ?? (_fillDriver = FillLook.DriverOf(this)), shown);
+        }
+
+        private void OnHostStockChanged(object sender, InventoryChangedEventArgs e)
+        {
+            _room.BuildingChanged(_registry, Capacity, (Inventory)sender);
+            DrawStock(false);
         }
 
         private void UpdateExtensions()
@@ -450,6 +456,7 @@ namespace TimberbornAttachedStorage
             {
                 if (!_extended.ContainsKey(target)) Extend(target);
             }
+            DrawStock(false);
         }
 
         private void Extend(Inventory target)
@@ -460,15 +467,25 @@ namespace TimberbornAttachedStorage
             {
                 var good = allowed.StorableGood.GoodId;
                 if (_allower != null && good != _extendedGood) continue; // only the storage's picked good
-                if (Uses(target, good) && Holds(storage, good)) added.Add(new GoodAmount(good, storage.Capacity));
+                // A good that one recipe takes and another makes is listed twice; it still gets the room once.
+                if (Uses(target, good) && Holds(storage, good) && !added.Exists(a => a.GoodId == good)) added.Add(new GoodAmount(good, storage.Capacity));
             }
             var max = AttachedStorageRules.MaxAttachments(target.GetComponent<BlockObject>());
             if (added.Count > 0 && max > 0 && _registry.For(target).Count >= max) return; // full: try again next scan
             _extended[target] = added; // remembered even when empty, so the building is not rechecked every scan
             if (added.Count == 0) return;
-            Change(target, added, 1, _closed);
-            if (_closed) return;
+            if (_closed)
+            {
+                target.InventoryChanged += OnHostStockChanged; // draws it getting emptier; Shrink undoes it
+                Change(target, added, 1, true);
+                return;
+            }
+            // Listed first: the change raises the building's inventory event, and then every storage must be counted.
+            var switched = _room.CountBuildings();
             _registry.Add(target, this);
+            target.InventoryChanged += OnHostStockChanged;
+            Change(target, added, 1, false);
+            _room.Settle(_registry, Capacity, switched);
             Debug.Log("[AttachedStorage] " + DisplayName + " at " + _blockObject.Coordinates + " adds " + storage.Capacity
                 + " capacity for " + string.Join(", ", added.ConvertAll(a => a.GoodId)) + (_output ? " (output)" : "") + " to " + target.ComponentName + " at "
                 + target.GetComponent<BlockObject>()?.Coordinates + "; capacity now " + target.Capacity
@@ -480,8 +497,15 @@ namespace TimberbornAttachedStorage
             var added = _extended[target];
             _extended.Remove(target);
             _registry.Remove(target, this);
-            if (added.Count == 0 || target == null) return;
-            Change(target, added, -1, _closed);
+            if (added.Count == 0) return;
+            var switched = !_closed && _room.CountBuildings();
+            if (target != null)
+            {
+                target.InventoryChanged -= OnHostStockChanged;
+                Change(target, added, -1, _closed);
+            }
+            if (!_closed) _room.Settle(_registry, Capacity, switched);
+            if (target == null) return;
             Debug.Log("[AttachedStorage] " + DisplayName + " at " + _blockObject.Coordinates + " removed from "
                 + target.ComponentName + "; capacity now " + target.Capacity);
         }

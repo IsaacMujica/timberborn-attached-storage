@@ -123,6 +123,8 @@ AttachedStorage.NoteAny,"Adds {0} to the building it touches. Haulers use that b
 AttachedStorage.NoteIdle,"{0}: the building isn't using or making this good now. Pick another good to use this room.",
 AttachedStorage.NoteOutput,"Holds {0} {1} made by the building it touches. Its other products keep their own room. Haulers use that building's entrance.",
 AttachedStorage.NoteInput,"Adds room for {0} {1} to the building it touches. Haulers use that building's entrance.",
+AttachedStorage.NoteShared,"The buildings it touches share this room.",
+AttachedStorage.SharedRow,"{0}, shared",
 AttachedStorage.OutputBox,"Holds the building's products (output)",
 AttachedStorage.Total,"Total",
 AttachedStorage.CannotPlace,"Attached storage must fit a building that uses what it holds: under one with no underground part, against a wall, or on a roof.",

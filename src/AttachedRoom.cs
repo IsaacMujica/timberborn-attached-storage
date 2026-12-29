@@ -30,6 +30,9 @@ namespace TimberbornAttachedStorage
             public readonly Dictionary<string, int> Extra = new Dictionary<string, int>();
         }
 
+        /// The list is static for the game patch: without this the closed town would stay in memory.
+        public static void Clear() => ByDisallower.Clear();
+
         /// Adds (or with a negative amount removes) attached room for one good of a building.
         public static void Change(Inventory target, string goodId, int amount)
         {
@@ -50,12 +53,12 @@ namespace TimberbornAttachedStorage
 
         /// <summary>
         /// Tells the building that its limits changed. The game looks for stock above a limit only when a recipe changes, so
-        /// without this its haulers would leave the goods of a removed or emptied storage where they are.
+        /// without this its haulers would leave the goods of a removed or emptied storage where they are. The district also
+        /// lists a building as having free room only when it hears of a change.
         /// </summary>
         public static void LimitChanged(Inventory target, List<GoodAmount> goods)
         {
             if (OnLimitChanged == null || !target.Enabled) return;
-            if (!target.HasUnwantedStock && target.UnwantedStockAmount() == 0) return;
             foreach (var good in goods) OnLimitChanged.Invoke(target, new object[] { target, new DisallowedGoodsChangedEventArgs(good.GoodId) });
         }
 

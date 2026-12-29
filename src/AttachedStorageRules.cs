@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using Timberborn.BlockSystem;
 using Timberborn.Buildings;
+using Timberborn.Coordinates;
 using Timberborn.EntitySystem;
 using Timberborn.InventorySystem;
 using Timberborn.Stockpiles;
@@ -22,7 +23,7 @@ namespace TimberbornAttachedStorage
 
         private static readonly string[] SizedPrefixes = { "TankStore", "CrateStore", "RackStore" };
 
-        /// <summary>Footprint as "XxYxZ" (e.g. "1x1x2"), from the blocks it occupies.</summary>
+        /// <summary>Footprint as "XxYxZ" (e.g. "1x1x2"), as in its name: the same however the building is turned.</summary>
         public static string Dimensions(BlockObject blockObject)
         {
             var min = new Vector3Int(int.MaxValue, int.MaxValue, int.MaxValue);
@@ -33,7 +34,8 @@ namespace TimberbornAttachedStorage
                 max = Vector3Int.Max(max, c);
             }
             var size = max - min + Vector3Int.one;
-            return size.x + "x" + size.y + "x" + size.z;
+            var turnedSideways = blockObject.Orientation == Orientation.Cw90 || blockObject.Orientation == Orientation.Cw270;
+            return turnedSideways ? size.y + "x" + size.x + "x" + size.z : size.x + "x" + size.y + "x" + size.z;
         }
 
         /// <summary>"MediumTank.Folktails" -> "Medium tank", for the log and for buildings without a name.</summary>
@@ -194,11 +196,31 @@ namespace TimberbornAttachedStorage
             return touches;
         }
 
+        /// <summary>
+        /// For new placements only: whether the storage fits a building it touches that takes one of its goods. Under a pump
+        /// or a pool it doesn't. Storage placed there by an older version stays attached, so the other scans don't ask.
+        /// </summary>
         public static bool TouchesHost(IBlockService blockService, BlockObject storage)
         {
             foreach (var other in Neighbours(blockService, storage))
             {
-                if (IsHost(other) && AllowedFit(storage, other) != null && Shares(storage, other)) return true;
+                if (!IsHost(other)) continue;
+                var face = AllowedFit(storage, other);
+                if (face == null || (face == "Under" && ReachesBelow(other.PositionedBlocks, other.CoordinatesAtBaseZ.z))) continue;
+                if (Shares(storage, other)) return true;
+            }
+            return false;
+        }
+
+        /// <summary>
+        /// Whether a part of the building is below its ground level: a pump's pipe or a pool's basin. The game marks those
+        /// blocks as occupied, not as Underground.
+        /// </summary>
+        public static bool ReachesBelow(PositionedBlocks blocks, int ground)
+        {
+            foreach (var block in blocks.GetAllBlocks())
+            {
+                if (block.Coordinates.z < ground && (block.IsOccupied || block.Underground)) return true;
             }
             return false;
         }

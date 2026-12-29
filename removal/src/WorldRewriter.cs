@@ -209,8 +209,23 @@ namespace SafeRemoval
             {
                 entity.GetOrAddComponent(WeightComponent).Value.Set(WeightProperty, 0f);
             }
+            AddRequiredParts(entity);
             Mark(entity);
             return entity;
+        }
+
+        /// Some stock classes stop the load when their part is missing from the save, and the mod's own building may not have that class.
+        /// They get what a newly built one has. Stand-ins without the class ignore it, so no list of buildings can go out of date.
+        private static void AddRequiredParts(SerializedEntity entity)
+        {
+            if (!entity.HasComponent("GoodConsumingBuilding"))
+            {
+                entity.GetOrAddComponent("GoodConsumingBuilding").Value.SetArray("SuppliesLeft", Array.Empty<float>());
+            }
+            if (!entity.HasComponent("WorkshopRandomNeedApplier"))
+            {
+                entity.GetOrAddComponent("WorkshopRandomNeedApplier").Value.Set("ApplicationTriggerProgress", 0f);
+            }
         }
 
         private IEnumerable<SerializedEntity> CreateTiles(SerializedEntity original, StandIn standIn, bool finished)
@@ -310,9 +325,10 @@ namespace SafeRemoval
             return result;
         }
 
-        private static SerializedEntity Deserialize(SerializedObject stored)
+        private SerializedEntity Deserialize(SerializedObject stored)
         {
-            var entity = new SerializedEntity(stored.Get<Guid>("Id"), stored.Get<string>("Template"));
+            var template = stored.Get<string>("Template");
+            var entity = new SerializedEntity(stored.Get<Guid>("Id"), _map.Renamed.GetValueOrDefault(template, template));
             var components = stored.Get<SerializedObject>("Components");
             foreach (var name in components.Properties())
             {

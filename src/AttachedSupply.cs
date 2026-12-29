@@ -2,9 +2,11 @@ using System.Collections.Generic;
 using Bindito.Core;
 using Timberborn.BaseComponentSystem;
 using Timberborn.BlockSystem;
+using Timberborn.BuildingsReachability;
 using Timberborn.Emptying;
 using Timberborn.EntitySystem;
 using Timberborn.Goods;
+using Timberborn.Hauling;
 using Timberborn.InventorySystem;
 using Timberborn.Persistence;
 using Timberborn.StockpilePrioritySystem;
@@ -24,13 +26,14 @@ namespace TimberbornAttachedStorage
     /// Fill through the building: while attached, each input good the storage can hold gets the storage's
     /// capacity added to the building's own inventory, so haulers and beavers deliver to the building itself; the storage stops
     /// taking deliveries of its own and only hands over what it already holds. Undone on detach, supply off or deletion.
+    /// Several buildings share that capacity, see <see cref="SharedRoom"/>.
     /// Opt-in: a storage only attaches when the player ticks "Attach to touching building", or by itself
     /// when its entrance faces a building that takes one of its goods (it can't be reached any other way). The player's
     /// choice always wins over the automatic one.
     /// One good only, like the mod's own storages: the good picked in the storage, or the only one both can hold.
     /// Main thread only (Tick), like the game's inventory code.
     /// </summary>
-    public sealed class AttachedSupply : TickableComponent, IAwakableComponent, IPersistentEntity, IPostLoadableEntity, IDeletableEntity, IAttachedPart
+    public sealed class AttachedSupply : TickableComponent, IAwakableComponent, IPersistentEntity, IPostLoadableEntity, IDeletableEntity, IUnconnectedBuildingBlocker, IAttachedPart
     {
         private static readonly ComponentKey SaveKey = new ComponentKey("AttachedSupply");
         // "Attach" replaces the 0.3 "Supply" key, which was on by default; old saves start from the new default.
@@ -64,7 +67,9 @@ namespace TimberbornAttachedStorage
         // building inventory -> (good, capacity added); what Shrink must give back
         private readonly Dictionary<Inventory, List<GoodAmount>> _extended = new Dictionary<Inventory, List<GoodAmount>>();
         private readonly List<Inventory> _gone = new List<Inventory>();
+        private readonly List<Inventory> _hosts = new List<Inventory>(); // see LinkedHosts
         private readonly NeighbourWatch _watch;
+        private readonly SharedRoom _room;
         private IBlockService _blockService;
         private AttachedSupplySettings _settings;
         private AttachedStorageRegistry _registry;
@@ -73,6 +78,9 @@ namespace TimberbornAttachedStorage
         private SingleGoodAllower _allower;
         private Emptiable _emptiable;
         private GoodSupplier _supplier;
+        private HostLink _link;
+        private object _fillDriver;
+        private int _drawnStock = -1;
         private bool _closed; // see AttachedStorage
         private string _extendedGood;
         private BlockObject _blockObject;
@@ -95,16 +103,20 @@ namespace TimberbornAttachedStorage
         /// <summary>"Supply goods to other warehouses" is on, see <see cref="AttachedStorage.Supplying"/>.</summary>
         public bool Supplying => _supplier != null && _supplier.IsSupplying;
         public bool EntranceFaces => _entranceFaces;
+        /// <summary>While attached, haulers reach it through its building, so it needs no path of its own while that building has one.</summary>
+        public bool IsUnconnectedBlocked => _link != null && _link.Connected;
+        public event System.EventHandler IsUnconnectedBlockedChanged;
         /// <summary>True when a touching building takes a good this storage can hold.</summary>
         public bool HasMatchingBuilding => _matching;
         public bool Share => _shareOverride ?? _settings.ShareByDefault;
         public int AttachedCount => _targets.Count;
         /// <summary>True while a touching building has this storage's room.</summary>
-        public bool AddsRoom
+        public bool AddsRoom => !_closed && Attached;
+        /// <summary>A touching building keeps this storage's goods; also true while it is emptied and gives no room.</summary>
+        public bool Attached
         {
             get
             {
-                if (_closed) return false;
                 foreach (var added in _extended.Values)
                 {
                     if (added.Count > 0) return true;
@@ -123,7 +135,10 @@ namespace TimberbornAttachedStorage
                 foreach (var pair in _extended)
                 {
                     if (!pair.Key) continue;
-                    foreach (var added in pair.Value) shown += _registry.Held(pair.Key, this, added.GoodId);
+                    foreach (var added in pair.Value)
+                    {
+                        shown += _closed ? AttachedStorageRegistry.HeldEmptied(pair.Key, added) : _registry.Held(pair.Key, this, added.GoodId);
+                    }
                 }
                 return Mathf.Min(shown, ExtraCapacity);
             }
@@ -137,7 +152,13 @@ namespace TimberbornAttachedStorage
         public IReadOnlyList<GoodAmount> AddedTo(Inventory host) =>
             _extended.TryGetValue(host, out var added) ? added : (IReadOnlyList<GoodAmount>)System.Array.Empty<GoodAmount>();
 
-        public AttachedSupply() => _watch = new NeighbourWatch(MarkDirty);
+        public AttachedSupply()
+        {
+            _watch = new NeighbourWatch(MarkDirty);
+            _room = new SharedRoom(this, _extended, (target, amounts) => Change(target, amounts, 1, false));
+        }
+
+        public bool Shared => _room.Active;
 
         [Inject]
         public void InjectDependencies(IBlockService blockService, AttachedSupplySettings settings, AttachedStorageRegistry registry,
@@ -159,6 +180,7 @@ namespace TimberbornAttachedStorage
             _tick = _stagger++ % ScanEveryTicks; // spread the scans over ticks
             _leftToAttachedStorage = AttachedStorageRules.IsAttachedStorage(_blockObject); // name list or AttachedStorageSpec
             if (_leftToAttachedStorage) DisableComponent(); // no ticks
+            _link = new HostLink(GetComponent<HaulPrioritizable>());
             _emptiable = GetComponent<Emptiable>();
             _supplier = GetComponent<GoodSupplier>();
             if (_leftToAttachedStorage || _emptiable == null) return;
@@ -179,6 +201,7 @@ namespace TimberbornAttachedStorage
             _attachOverride = value;
             UpdateExtensions();
             ApplyShare();
+            SyncHosts();
             MarkDirty(); // it may be asleep
         }
 
@@ -193,6 +216,7 @@ namespace TimberbornAttachedStorage
             if (_leftToAttachedStorage) return;
             var inventory = _stockpile.Inventory;
             if (!_blockObject.IsFinished || inventory == null || !inventory.Enabled) return;
+            _room.Tick(_registry, ExtraCapacity);
             if (!_registered)
             {
                 _registered = true;
@@ -206,6 +230,7 @@ namespace TimberbornAttachedStorage
                 Rescan();
                 UpdateExtensions();
                 ApplyShare();
+                SyncHosts();
                 if (SupplyEnabled && _targets.Count != _lastLoggedCount)
                 {
                     _lastLoggedCount = _targets.Count;
@@ -216,18 +241,75 @@ namespace TimberbornAttachedStorage
             }
             if (SupplyEnabled && _targets.Count > 0)
             {
-                if (_tick % MoveEveryTicks == 0 && !Emptying) Move(inventory);
+                if (_tick % MoveEveryTicks != 0) return;
+                SyncHosts();
+                if (Emptying) return;
+                Move(inventory);
+                _room.PassOn(_registry);
             }
             else if (_settings.FastScan) DisableComponent(); // nothing to feed: no ticks until MarkDirty
         }
 
         /// <summary>Attaches as soon as a save is loaded, so the windows are right while paused; the first tick does the rest.</summary>
-        public void PostLoadEntity()
+        public void PostLoadEntity() => AttachNow();
+
+        private bool AttachNow()
         {
-            var inventory = _stockpile.Inventory;
-            if (_leftToAttachedStorage || !_blockObject.IsFinished || inventory == null || !inventory.Enabled) return;
+            var inventory = _stockpile?.Inventory;
+            if (_leftToAttachedStorage || !_blockObject.IsFinished || inventory == null || !inventory.Enabled) return false;
             Rescan();
             UpdateExtensions();
+            SyncHosts();
+            return true;
+        }
+
+        // The buildings it works for now: those that got its room (also while it is emptied), or before a good is picked those
+        // that take one of its goods. None while it is ordinary storage, which needs its own path and priority.
+        private List<Inventory> LinkedHosts()
+        {
+            _hosts.Clear();
+            if (!SupplyEnabled) return _hosts;
+            foreach (var target in _targets)
+            {
+                if (_extendedGood == null ? Matches(target) : _extended.TryGetValue(target, out var added) && added.Count > 0) _hosts.Add(target);
+            }
+            return _hosts;
+        }
+
+        private void SyncHosts()
+        {
+            var hosts = LinkedHosts();
+            _link.SyncPriority(hosts);
+            if (_link.SyncConnection(hosts)) IsUnconnectedBlockedChanged?.Invoke(this, System.EventArgs.Empty);
+        }
+
+        /// <summary>See <see cref="AttachedStorage.SyncWindow"/>.</summary>
+        public void SyncWindow()
+        {
+            if (GoodToExtend() != _extendedGood || Emptying != _closed)
+            {
+                if (AttachNow()) ApplyShare(); // it may take deliveries itself again, or no longer
+            }
+            _link.SyncPriority(LinkedHosts());
+        }
+
+        /// <summary>
+        /// Draws what it holds in the storage itself, see <see cref="FillLook"/>. Always right after the game drew the storage's
+        /// own stock, else only when the number changed.
+        /// </summary>
+        internal void DrawStock(bool always)
+        {
+            if (_stockpile?.Inventory == null) return;
+            var shown = ShownStock;
+            if (!always && shown == _drawnStock) return;
+            _drawnStock = shown;
+            FillLook.Draw(_fillDriver ?? (_fillDriver = FillLook.DriverOf(this)), shown);
+        }
+
+        private void OnHostStockChanged(object sender, InventoryChangedEventArgs e)
+        {
+            _room.BuildingChanged(_registry, ExtraCapacity, (Inventory)sender);
+            DrawStock(false);
         }
 
         private void Rescan()
@@ -246,6 +328,7 @@ namespace TimberbornAttachedStorage
                 {
                     var n = c + side;
                     if (_own.Contains(n)) continue;
+                    var faced = entrance != null && (n == entrance.Coordinates || n == entrance.DoorstepCoordinates);
                     foreach (var other in _blockService.GetObjectsAt(n))
                     {
                         if (other == _blockObject || !other.IsFinished) continue;
@@ -255,11 +338,13 @@ namespace TimberbornAttachedStorage
                         foreach (var any in inventories.AllInventories) _watch.Found.Add(any);
                         foreach (var inventory in inventories.EnabledInventories)
                         {
-                            if (!inventory.IsInput || _targets.Contains(inventory)) continue;
-                            _targets.Add(inventory);
+                            // A wide storage may touch the building with another block first, so the faced one always counts.
+                            var known = _targets.Contains(inventory);
+                            if (!inventory.IsInput || (known && !faced)) continue;
+                            if (!known) _targets.Add(inventory);
                             if (!Matches(inventory)) continue;
                             _matching = true;
-                            if (entrance != null && (n == entrance.Coordinates || n == entrance.DoorstepCoordinates)) _entranceFaces = true;
+                            _entranceFaces |= faced;
                         }
                     }
                 }
@@ -312,6 +397,8 @@ namespace TimberbornAttachedStorage
                 _closed = Emptying;
             }
             var picked = GoodToExtend();
+            // Shown as picked too, like in the mod's own storages.
+            if (picked != null && SupplyEnabled && _allower != null && !_allower.HasAllowedGood) _allower.Allow(picked);
             var changed = picked != _extendedGood;
             _extendedGood = picked;
             _gone.Clear();
@@ -320,11 +407,14 @@ namespace TimberbornAttachedStorage
                 if (changed || !SupplyEnabled || !_targets.Contains(target)) _gone.Add(target);
             }
             foreach (var target in _gone) Shrink(target);
-            if (!SupplyEnabled || !CanExtend) return;
-            foreach (var target in _targets)
+            if (SupplyEnabled && CanExtend)
             {
-                if (!_extended.ContainsKey(target)) Extend(target);
+                foreach (var target in _targets)
+                {
+                    if (!_extended.ContainsKey(target)) Extend(target);
+                }
             }
+            DrawStock(false);
         }
 
         private void Extend(Inventory target)
@@ -336,12 +426,22 @@ namespace TimberbornAttachedStorage
                 var good = allowed.StorableGood.GoodId;
                 if (good != _extendedGood || !target.Takes(good) || !Holds(storage, good)) continue;
                 added.Add(new GoodAmount(good, storage.Capacity));
+                break; // a good that one recipe takes and another makes is listed twice; it gets the room once
             }
             _extended[target] = added; // remembered even when empty, so the building is not rescanned every time
             if (added.Count == 0) return;
-            Change(target, added, 1, _closed);
-            if (_closed) return;
+            if (_closed)
+            {
+                target.InventoryChanged += OnHostStockChanged; // draws it getting emptier; Shrink undoes it
+                Change(target, added, 1, true);
+                return;
+            }
+            // Listed first: the change raises the building's inventory event, and then every storage must be counted.
+            var switched = _room.CountBuildings();
             _registry.Add(target, this);
+            target.InventoryChanged += OnHostStockChanged;
+            Change(target, added, 1, false);
+            _room.Settle(_registry, ExtraCapacity, switched);
             Debug.Log("[AttachedSupply] Storage at " + _blockObject.Coordinates + " adds " + storage.Capacity + " capacity for "
                 + _extendedGood + " to " + target.ComponentName + " at " + target.GetComponent<BlockObject>()?.Coordinates);
         }
@@ -351,7 +451,14 @@ namespace TimberbornAttachedStorage
             var added = _extended[target];
             _extended.Remove(target);
             _registry.Remove(target, this);
-            if (added.Count > 0 && target != null) Change(target, added, -1, _closed);
+            if (added.Count == 0) return;
+            var switched = !_closed && _room.CountBuildings();
+            if (target != null)
+            {
+                target.InventoryChanged -= OnHostStockChanged;
+                Change(target, added, -1, _closed);
+            }
+            if (!_closed) _room.Settle(_registry, ExtraCapacity, switched);
         }
 
         private bool Matches(Inventory target)

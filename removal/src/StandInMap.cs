@@ -116,6 +116,7 @@ namespace SafeRemoval
         private const string FactionPrefix = "@";
         private const string GoodPrefix = "good:";
         private const string OldNamePrefix = "old:";
+        private const string RenamedPrefix = "renamed:";
         private const string ComponentPrefix = "component:";
 
         public Dictionary<string, StandInRule> Buildings { get; } = new Dictionary<string, StandInRule>();
@@ -126,10 +127,14 @@ namespace SafeRemoval
         /// Names that this DLL had in earlier builds. Saves keep the originals under the name of the DLL that wrote them.
         public List<string> OldNames { get; } = new List<string>();
 
+        /// Buildings that got a new template name, by their old one. The game knows old names from BackwardCompatibleTemplateNames,
+        /// but gives one to another mod when that mod has a building of that name.
+        public Dictionary<string, string> Renamed { get; } = new Dictionary<string, string>();
+
         /// Objects with one of these saved components are left out of the save's town and return with the mod.
         public List<string> StoredComponents { get; } = new List<string>();
 
-        /// One "ModTemplate=rule", "good:ModGood", "old:EarlierDllName" or "component:SavedComponent" per line.
+        /// One "ModTemplate=rule", "good:ModGood", "old:EarlierDllName", "renamed:OldTemplate=NewTemplate" or "component:SavedComponent" per line.
         /// Building lines below "@Faction" replace the ones above when that faction is played; the other kinds always count.
         public static StandInMap Parse(TextReader reader, string factionId = null)
         {
@@ -151,6 +156,12 @@ namespace SafeRemoval
                 else if (line.StartsWith(OldNamePrefix, StringComparison.Ordinal))
                 {
                     map.OldNames.Add(line.Substring(OldNamePrefix.Length));
+                }
+                else if (line.StartsWith(RenamedPrefix, StringComparison.Ordinal))
+                {
+                    var names = line.Substring(RenamedPrefix.Length).Split('=');
+                    if (names.Length != 2 || names[0].Length == 0 || names[1].Length == 0) throw new FormatException("Not a renamed line: " + line);
+                    map.Renamed.Add(names[0], names[1]);
                 }
                 else if (line.StartsWith(ComponentPrefix, StringComparison.Ordinal))
                 {
