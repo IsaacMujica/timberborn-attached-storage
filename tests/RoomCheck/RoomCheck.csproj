@@ -8,5 +8,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../src/AttachedRoomMath.cs" />
+    <Compile Include="../../src/BatteryMath.cs" />
   </ItemGroup>
 </Project>

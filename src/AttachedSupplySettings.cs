@@ -13,9 +13,10 @@ namespace TimberbornAttachedStorage
         private const string FastScanKey = "LocalAI.AttachedSupply.FastScan";
         private const string StaggerKey = "LocalAI.AttachedStorage.StaggerScan";
         private const string ThrottleKey = "LocalAI.AttachedStorage.ThrottlePanelSearch";
+        private const string BatteryKey = "LocalAI.AttachedStorage.Batteries";
         private readonly ISettings _settings;
         // Read every tick by every storage, so kept here instead of asking the settings store each time.
-        private bool? _attach, _share, _fastScan, _stagger, _throttle;
+        private bool? _attach, _share, _fastScan, _stagger, _throttle, _batteries;
 
         public AttachedSupplySettings(ISettings settings) => _settings = settings;
 
@@ -56,6 +57,14 @@ namespace TimberbornAttachedStorage
         {
             get => _throttle ?? (_throttle = _settings.GetSafeBool(ThrottleKey, true)).Value;
             set { _settings.SetBool(ThrottleKey, value); _throttle = value; }
+        }
+
+        /// <summary>On (default): emergency batteries feed their building. Off: they keep their charge and every building runs on
+        /// the grid alone, as in the base game.</summary>
+        public bool Batteries
+        {
+            get => _batteries ?? (_batteries = _settings.GetSafeBool(BatteryKey, true)).Value;
+            set { _settings.SetBool(BatteryKey, value); _batteries = value; }
         }
     }
 }

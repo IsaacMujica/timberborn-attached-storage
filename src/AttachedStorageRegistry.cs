@@ -20,7 +20,11 @@ namespace TimberbornAttachedStorage
         private static readonly List<IAttachedPart> None = new List<IAttachedPart>();
         private readonly Dictionary<Inventory, List<IAttachedPart>> _byHost = new Dictionary<Inventory, List<IAttachedPart>>();
 
-        public void Unload() => AttachedRoom.Clear();
+        public void Unload()
+        {
+            AttachedRoom.Clear();
+            BatteryPower.Clear();
+        }
 
         public void Add(Inventory host, IAttachedPart storage)
         {

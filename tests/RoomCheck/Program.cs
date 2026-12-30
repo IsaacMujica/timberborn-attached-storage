@@ -17,6 +17,7 @@ Check(AttachedRoomMath.BaseLimit(0, 270) == 0 && AttachedRoomMath.Held(270, 0, 2
 // Base game pile of 20 beside a Gear Workshop with 10 own room for planks.
 Check(AttachedRoomMath.WithRoom(10, 20, 30) == 30 && AttachedRoomMath.BaseLimit(30, 20) == 10, "pile of 20: workshop total 30, own part 10");
 Check(AttachedRoomMath.Held(6, 30, 20, 0, 20) == 0 && AttachedRoomMath.Held(16, 30, 20, 0, 20) == 6, "pile shows what goes over the workshop's own 10");
+BatteryCheck.Run(Check);
 // Game members the patch needs (pass the game's Managed folder).
 if (args.Length > 0)
 {
@@ -34,6 +35,7 @@ if (args.Length > 0)
     var fld = inv.GetType("Timberborn.InventorySystem.Inventory")?.GetField("_goodDisallower", F);
     Check(fld?.FieldType.Name == "IGoodDisallower", "Inventory._goodDisallower : IGoodDisallower");
     Check(inv.GetType("Timberborn.InventorySystem.Inventory")?.GetMethod("OnDisallowedGoodsChanged", F)?.GetParameters().Length == 2, "Inventory.OnDisallowedGoodsChanged(sender, e)");
+    BatteryCheck.Members(ctx, args[0], Check);
     // Also pass the built TimberbornAttachedStorage.dll and 0Harmony.dll.
     // Drawn fill level of an attached storage (FillLook).
     var look = ctx.LoadFromAssemblyPath(Path.Combine(args[0], "Timberborn.StockpileVisualization.dll")).GetType("Timberborn.StockpileVisualization.StockpileVisualizers");

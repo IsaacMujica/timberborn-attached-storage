@@ -4,6 +4,7 @@ using Timberborn.Buildings;
 using Timberborn.Coordinates;
 using Timberborn.EntitySystem;
 using Timberborn.InventorySystem;
+using Timberborn.MechanicalSystem;
 using Timberborn.Stockpiles;
 using Timberborn.TemplateSystem;
 using UnityEngine;
@@ -225,6 +226,43 @@ namespace TimberbornAttachedStorage
             return false;
         }
 
+        /// <summary>
+        /// The powered building behind an emergency battery that passes the check, the first by position when there are more; null
+        /// when there is none. Generators, batteries and shafts are part of the grid, so they never count.
+        /// </summary>
+        public static BlockObject PoweredHost(IBlockService blockService, BlockObject battery, System.Predicate<BlockObject> accepts)
+        {
+            BlockObject best = null;
+            foreach (var other in Neighbours(blockService, battery))
+            {
+                if (!UsesPower(other) || Fit(battery, other) != "Side" || !accepts(other)) continue;
+                if (best == null || Before(other.Coordinates, best.Coordinates)) best = other;
+            }
+            return best;
+        }
+
+        private static bool UsesPower(BlockObject other)
+        {
+            var node = other.GetComponent<MechanicalNode>();
+            return node != null && node.IsConsumer && !node.IsGenerator && !node.IsBattery && !node.IsShaft
+                   && other.GetComponent<BuildingSpec>() != null;
+        }
+
+        private static bool Before(Vector3Int a, Vector3Int b) =>
+            a.z != b.z ? a.z < b.z : a.x != b.x ? a.x < b.x : a.y < b.y;
+
+        /// <summary>For new placements: whether a battery, finished or not, already stands at this building for it.</summary>
+        public static bool HasBattery(IBlockService blockService, BlockObject host)
+        {
+            var node = host.GetComponent<MechanicalNode>();
+            foreach (var other in Neighbours(blockService, host))
+            {
+                var battery = other.IsPreview ? null : other.GetComponent<AttachedBattery>();
+                if (battery != null && (battery.Host == null || battery.Host == node) && Fit(other, host) == "Side") return true;
+            }
+            return false;
+        }
+
         private static IEnumerable<BlockObject> Neighbours(IBlockService blockService, BlockObject storage)
         {
             var own = new HashSet<Vector3Int>(storage.PositionedBlocks.GetOccupiedCoordinates());
@@ -293,7 +331,8 @@ namespace TimberbornAttachedStorage
         /// </summary>
         private static Vector3Int? Back(BlockObject storage)
         {
-            if (!storage.HasEntrance || ShortName(storage.GetComponent<TemplateSpec>()?.TemplateName) == null) return null;
+            if (!storage.HasEntrance || (ShortName(storage.GetComponent<TemplateSpec>()?.TemplateName) == null
+                && storage.GetComponent<AttachedBatterySpec>() == null)) return null;
             // The entrance cell just outside the footprint (the spec's (0,-1)); the side it touches is the front.
             var own = BackCells;
             own.Clear();

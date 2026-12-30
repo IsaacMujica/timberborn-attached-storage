@@ -65,6 +65,11 @@ $notFlippable = Get-ChildItem -LiteralPath (Join-Path $package 'Buildings') -Rec
     Where-Object { (Get-Content -LiteralPath $_.FullName -Raw) -notmatch '"Flippable"\s*:\s*true' }
 if ($notFlippable) { throw "Not flippable: $($notFlippable.Name -join ', ')" }
 
+# The game's model reader takes only zlib's default level: a file that starts with anything but 78 9C stops the load.
+$unreadable = Get-ChildItem -LiteralPath $package -Recurse -Filter '*.timbermesh' | Where-Object {
+    $b = [IO.File]::ReadAllBytes($_.FullName); $b.Length -lt 2 -or $b[0] -ne 0x78 -or $b[1] -ne 0x9C }
+if ($unreadable) { throw "Models the game can't read: $($unreadable.Name -join ', ')" }
+
 "Staged $package (game $gameVersion)"
 
 

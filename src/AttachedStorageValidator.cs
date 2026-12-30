@@ -21,9 +21,19 @@ namespace TimberbornAttachedStorage
             errorMessage = string.Empty;
             // Only new placements: on load, buildings come in batches, so the host may not be in the block service yet.
             if (!blockObject.IsPreview) return true;
+            if (blockObject.GetComponent<AttachedBatterySpec>() != null) return IsValidBattery(blockObject, ref errorMessage);
             if (!AttachedStorageRules.IsAttachedStorage(blockObject)) return true;
             if (AttachedStorageRules.TouchesHost(_blockService, blockObject)) return true;
             errorMessage = _loc.T("AttachedStorage.CannotPlace");
+            return false;
+        }
+
+        private bool IsValidBattery(BlockObject battery, ref string errorMessage)
+        {
+            if (AttachedStorageRules.PoweredHost(_blockService, battery, host => !AttachedStorageRules.HasBattery(_blockService, host)) != null)
+                return true;
+            errorMessage = _loc.T(AttachedStorageRules.PoweredHost(_blockService, battery, _ => true) != null
+                ? "AttachedStorage.BatteryTaken" : "AttachedStorage.BatteryCannotPlace");
             return false;
         }
     }

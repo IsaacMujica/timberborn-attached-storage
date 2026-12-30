@@ -37,6 +37,15 @@ namespace TimberbornAttachedStorage
             }
             try
             {
+                BatteryPower.Patch(harmony);
+            }
+            catch (Exception e)
+            {
+                // Without it an emergency battery does nothing and its building runs on the grid alone.
+                UnityEngine.Debug.LogError("[AttachedStorage] Battery patch failed; emergency batteries do nothing. " + e);
+            }
+            try
+            {
                 harmony.PatchAll(typeof(AttachedStorageModStarter).Assembly);
             }
             catch (Exception e)

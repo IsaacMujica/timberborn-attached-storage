@@ -38,7 +38,8 @@
       "Buildings/Storage/RackStore2x2x1/RackStore2x2x1.Folktails.blueprint",
       "Buildings/Storage/RackStore3x1x1/RackStore3x1x1.Folktails.blueprint",
       "Buildings/Storage/RackStore3x1x3/RackStore3x1x3.Folktails.blueprint",
-      "Buildings/Storage/RackStore3x3x1/RackStore3x3x1.Folktails.blueprint"
+      "Buildings/Storage/RackStore3x3x1/RackStore3x3x1.Folktails.blueprint",
+      "Buildings/Storage/DropWeight/DropWeight.Folktails.blueprint"
     ]
   }
 }

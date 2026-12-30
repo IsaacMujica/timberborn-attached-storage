@@ -40,6 +40,7 @@ namespace TimberbornAttachedStorage
             AddToggle(content, _loc.T("AttachedStorage.SetFastScan"), _settings.FastScan, v => _settings.FastScan = v);
             AddToggle(content, _loc.T("AttachedStorage.SetStagger"), _settings.StaggerScan, v => _settings.StaggerScan = v);
             AddToggle(content, _loc.T("AttachedStorage.SetThrottle"), _settings.ThrottlePanelSearch, v => _settings.ThrottlePanelSearch = v);
+            AddToggle(content, _loc.T("AttachedStorage.SetBatteries"), _settings.Batteries, v => _settings.Batteries = v);
             _dialogBoxShower.Create()
                 .SetMessage(_loc.T("AttachedStorage.Settings") + "\n\n" + _loc.T("AttachedStorage.SettingsText"))
                 .AddContent(content)

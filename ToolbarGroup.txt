@@ -73,3 +73,5 @@ RackStore3x1x3.Folktails
 RackStore3x1x3.IronTeeth
 RackStore3x3x1.Folktails
 RackStore3x3x1.IronTeeth
+DropWeight.Folktails
+SpringDrum.IronTeeth

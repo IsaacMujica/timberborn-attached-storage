@@ -19,6 +19,8 @@ namespace TimberbornAttachedStorage
             Bind<AttachedSupply>().AsTransient();
             Bind<AttachedSupplyNeighbourhood>().AsSingleton();
             Bind<AttachedSupplyFragment>().AsSingleton();
+            Bind<AttachedBattery>().AsTransient();
+            Bind<AttachedBatteryFragment>().AsSingleton();
             MultiBind<IBlockObjectValidator>().To<AttachedStorageValidator>().AsSingleton();
             MultiBind<TemplateModule>().ToProvider<TemplateModuleProvider>().AsSingleton();
             MultiBind<EntityPanelModule>().ToProvider<PanelModuleProvider>().AsSingleton();
@@ -31,6 +33,7 @@ namespace TimberbornAttachedStorage
                 var builder = new TemplateModule.Builder();
                 builder.AddDecorator<Stockpile, AttachedStorage>();
                 builder.AddDecorator<Stockpile, AttachedSupply>();
+                builder.AddDecorator<AttachedBatterySpec, AttachedBattery>();
                 return builder.Build();
             }
         }
@@ -39,9 +42,12 @@ namespace TimberbornAttachedStorage
         {
             private readonly AttachedStorageFragment _fragment;
             private readonly AttachedSupplyFragment _supplyFragment;
+            private readonly AttachedBatteryFragment _batteryFragment;
 
-            public PanelModuleProvider(AttachedStorageFragment fragment, AttachedSupplyFragment supplyFragment)
+            public PanelModuleProvider(AttachedStorageFragment fragment, AttachedSupplyFragment supplyFragment,
+                AttachedBatteryFragment batteryFragment)
             {
+                _batteryFragment = batteryFragment;
                 _fragment = fragment;
                 _supplyFragment = supplyFragment;
             }
@@ -51,6 +57,7 @@ namespace TimberbornAttachedStorage
                 var builder = new EntityPanelModule.Builder();
                 builder.AddMiddleFragment(_fragment);
                 builder.AddMiddleFragment(_supplyFragment);
+                builder.AddMiddleFragment(_batteryFragment);
                 return builder.Build();
             }
         }

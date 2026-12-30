@@ -1,6 +1,8 @@
-# Attached Storage
+# More Attached Storage
 
-Attached Storage is a Timberborn mod with storage that adds room only to the building it touches. Put a tank, crate or rack against a workshop or leisure building and it becomes that building's own extra storage.
+Formerly Attached Storage.
+
+More Attached Storage is a Timberborn mod with storage that adds room only to the building it touches. Put a tank, crate or rack against a workshop or leisure building and it becomes that building's own extra storage.
 
 [Steam Workshop page](https://steamcommunity.com/sharedfiles/filedetails/?id=3860053034) · [mod.io page](https://mod.io/g/timberborn/m/attached-storage) · [All my Timberborn mods](https://github.com/IsaacMujica/timberborn-mods)
 
@@ -9,6 +11,7 @@ Attached Storage is a Timberborn mod with storage that adds room only to the bui
 ## What it does for players
 
 - 37 storage buildings for Folktails and Iron Teeth that sit beside, under or on top of a building.
+- Adds a small emergency battery for each faction: the Drop Weight (Folktails) and the Spring Drum (Iron Teeth). It stands against one powered building and keeps only that building running for a few hours when the power fails. It refills from spare power and never feeds the grid.
 - Base game tanks, warehouses and piles can attach too.
 - Storage can hold what a building takes or what it makes.
 - The building's window shows how much each attached storage holds.
@@ -24,7 +27,7 @@ Attached Storage is a Timberborn mod with storage that adds room only to the bui
 
 **Removing the mod:** save once with 0.3.6 or newer, then remove the mod, and the save still loads.
 
-- Each finished storage becomes the closest base game tank, warehouse or pile, empty. The four underground storages have no match and disappear.
+- Each finished storage becomes the closest base game tank, warehouse or pile, empty. The four underground storages and the batteries have no match and disappear.
 - Goods in an attached storage stay with its building. Empty any storage that isn't attached to a building first, because its goods don't show while the mod is off.
 - To get the storages and their goods back, turn the mod on again and load a save made with it.
 - A save made while the mod is off, autosaves included, keeps the replacements for good. Goods left in unattached storages are gone from it.
@@ -58,9 +61,23 @@ With **Holds the building's products (output)** ticked, the storage raises the l
 
 After a workshop switches recipe, a storage keeps the good the player picked, and its window says when the building isn't using that good.
 
+### Emergency battery
+
+| | Drop Weight (Folktails) | Spring Drum (Iron Teeth) |
+|---|---|---|
+| Size | 1x1x3 | 1x1x2 |
+| Holds | 600 hph | 500 hph |
+| Recharges with | up to 25 hp | up to 40 hp |
+
+- It stands with its flat back against one building that uses power, and only one battery fits a building. Generators, shafts and other batteries don't count.
+- It gives the building the part of its power that the grid can't, and only while the building works. The rest of the grid gets nothing from it.
+- It recharges only from power that generators make and nobody uses, never from other batteries. A new one starts with 300 hph.
+- The hanging weight or the pointer shows its charge. Its window and the building's window show the charge and how many hours it lasts without other power.
+- **Keep for emergencies** makes it wait until the grid gives less than half of the power.
+
 ### Changes to the game
 
-Small Harmony patches in three places: the storage good list, the recipe stock limit of workshops, and the amount shown in the window of an attached storage, base game storage included. Some private inventory members are set by reflection. If a game update renames them, the mod turns attaching off and writes an error to `Player.log`.
+Small Harmony patches in four places: the storage good list, the recipe stock limit of workshops, the amount shown in the window of an attached storage, base game storage included, and the power that a building with an emergency battery reads. If the last one fails after a game update, only the batteries stop working. Some private inventory members are set by reflection. If a game update renames them, the mod turns attaching off and writes an error to `Player.log`.
 
 ## Settings
 
@@ -73,6 +90,7 @@ The **Attached Storage settings** button in a storage window opens them.
 | Fast neighbour check | on | Storages look again only when a building next to them changes, and base game storage with nothing to feed rests in between |
 | Spread attached storage checks over ticks | on | Storages don't all check at the same moment; applies from the next load |
 | Building window: retry a missing row at most once a second | on | Less work while a building window is open |
+| Emergency batteries (Drop Weight, Spring Drum) work | on | When off, batteries stay where they are and keep their charge, but give and take no power |
 
 A storage's own checkboxes override the first two and are saved with the game.
 
@@ -104,6 +122,8 @@ A storage that attaches to nothing on its first check logs why, once: `[Attached
 
 - Picking another good in an attached base game storage while the game is paused shows the previous good's number until the game runs. Only the shown number is old; no goods move.
 - Emptying a storage that holds a building's products wasn't tried in the game.
+- An emergency battery next to several powered buildings feeds only one: the one at its flat back.
+- While a battery recharges, the grid counts that power as used by its building.
 
 ## Build it yourself
 
@@ -129,7 +149,7 @@ Post in the Discussions tab of the [Workshop page](https://steamcommunity.com/sh
 
 ## About
 
-- Version described: 0.4.9.5. The version history is in the Workshop page's Change Notes.
+- Version described: 0.5.0.3. The version history is in the Workshop page's Change Notes.
 - Made with the help of AI: AI tools were used to write, test and document this mod.
 - Licence: [MIT](LICENSE). You may reuse and change this code if you keep the copyright notice. It covers this repository only, not the game or other mods.
 - This is a fan-made mod. It is not made or endorsed by Mechanistry.

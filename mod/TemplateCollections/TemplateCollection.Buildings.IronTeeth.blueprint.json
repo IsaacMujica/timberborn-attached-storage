@@ -38,7 +38,8 @@
       "Buildings/Storage/RackStore2x2x1/RackStore2x2x1.IronTeeth.blueprint",
       "Buildings/Storage/RackStore3x1x1/RackStore3x1x1.IronTeeth.blueprint",
       "Buildings/Storage/RackStore3x1x3/RackStore3x1x3.IronTeeth.blueprint",
-      "Buildings/Storage/RackStore3x3x1/RackStore3x3x1.IronTeeth.blueprint"
+      "Buildings/Storage/RackStore3x3x1/RackStore3x3x1.IronTeeth.blueprint",
+      "Buildings/Storage/SpringDrum/SpringDrum.IronTeeth.blueprint"
     ]
   }
 }

@@ -72,3 +72,5 @@ UndergroundLarder.Folktails=
 UndergroundLarder.IronTeeth=
 UndergroundValve.Folktails=
 UndergroundValve.IronTeeth=
+DropWeight.Folktails=
+SpringDrum.IronTeeth=
