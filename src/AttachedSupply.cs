@@ -180,7 +180,7 @@ namespace TimberbornAttachedStorage
             _tick = _stagger++ % ScanEveryTicks; // spread the scans over ticks
             _leftToAttachedStorage = AttachedStorageRules.IsAttachedStorage(_blockObject); // name list or AttachedStorageSpec
             if (_leftToAttachedStorage) DisableComponent(); // no ticks
-            _link = new HostLink(GetComponent<HaulPrioritizable>());
+            _link = new HostLink(GetComponent<HaulPrioritizable>(), () => IsUnconnectedBlockedChanged?.Invoke(this, System.EventArgs.Empty));
             _emptiable = GetComponent<Emptiable>();
             _supplier = GetComponent<GoodSupplier>();
             if (_leftToAttachedStorage || _emptiable == null) return;
@@ -280,7 +280,7 @@ namespace TimberbornAttachedStorage
         {
             var hosts = LinkedHosts();
             _link.SyncPriority(hosts);
-            if (_link.SyncConnection(hosts)) IsUnconnectedBlockedChanged?.Invoke(this, System.EventArgs.Empty);
+            _link.SyncConnection(hosts);
         }
 
         /// <summary>See <see cref="AttachedStorage.SyncWindow"/>.</summary>
@@ -508,6 +508,7 @@ namespace TimberbornAttachedStorage
         {
             _neighbourhood.Remove(this);
             _watch.Clear();
+            _link.StopWatching();
             _gone.Clear();
             _gone.AddRange(_extended.Keys);
             foreach (var target in _gone) Shrink(target);

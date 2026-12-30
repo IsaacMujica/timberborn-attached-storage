@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using Timberborn.GameDistricts;
 using Timberborn.Hauling;
@@ -12,9 +13,15 @@ namespace TimberbornAttachedStorage
     internal sealed class HostLink
     {
         private readonly HaulPrioritizable _priority;
+        private readonly Action _connectionChanged;
+        private readonly List<DistrictBuilding> _watched = new List<DistrictBuilding>();
         private bool? _lastPriority;
 
-        public HostLink(HaulPrioritizable priority) => _priority = priority;
+        public HostLink(HaulPrioritizable priority, Action connectionChanged)
+        {
+            _priority = priority;
+            _connectionChanged = connectionChanged;
+        }
 
         public bool Connected { get; private set; }
 
@@ -56,17 +63,42 @@ namespace TimberbornAttachedStorage
             _lastPriority = mine;
         }
 
-        /// <summary>Looks whether a building is connected to a district; true when that changed.</summary>
-        public bool SyncConnection(List<Inventory> hosts)
+        /// <summary>
+        /// Looks whether a building is connected to a district, now and whenever the game changes that: after a load the game
+        /// connects the buildings later than it calls the storages, and while it is paused there is no tick to look again.
+        /// </summary>
+        public void SyncConnection(List<Inventory> hosts)
         {
-            var connected = false;
+            StopWatching();
             foreach (var host in hosts)
             {
-                if (host && host.GetComponent<DistrictBuilding>()?.InstantDistrict != null) { connected = true; break; }
+                var building = host ? host.GetComponent<DistrictBuilding>() : null;
+                if (building == null) continue;
+                building.ReassignedInstantDistrict += OnReassigned;
+                _watched.Add(building);
             }
-            if (connected == Connected) return false;
+            UpdateConnection();
+        }
+
+        /// <summary>For a storage that is being removed: no more calls.</summary>
+        public void StopWatching()
+        {
+            foreach (var building in _watched) building.ReassignedInstantDistrict -= OnReassigned;
+            _watched.Clear();
+        }
+
+        private void OnReassigned(object sender, EventArgs e) => UpdateConnection();
+
+        private void UpdateConnection()
+        {
+            var connected = false;
+            foreach (var building in _watched)
+            {
+                if (building && building.InstantDistrict != null) { connected = true; break; }
+            }
+            if (connected == Connected) return;
             Connected = connected;
-            return true;
+            _connectionChanged();
         }
 
         // A building found on the last scan may be gone by now.

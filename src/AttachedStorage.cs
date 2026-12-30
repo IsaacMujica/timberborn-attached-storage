@@ -224,7 +224,7 @@ namespace TimberbornAttachedStorage
         {
             _stockpile = GetComponent<Stockpile>();
             _allower = GetComponent<SingleGoodAllower>();
-            _link = new HostLink(GetComponent<HaulPrioritizable>());
+            _link = new HostLink(GetComponent<HaulPrioritizable>(), () => IsUnconnectedBlockedChanged?.Invoke(this, System.EventArgs.Empty));
             _blockObject = GetComponent<BlockObject>();
             _emptiable = GetComponent<Emptiable>();
             _supplier = GetComponent<GoodSupplier>();
@@ -264,7 +264,7 @@ namespace TimberbornAttachedStorage
             _dirty = false;
             if (!Attach(inventory, search)) return;
             SyncPriority();
-            SyncConnection();
+            _link.SyncConnection(_targets);
             CloseOwnInventory(inventory);
             if (!_reported)
             {
@@ -286,7 +286,9 @@ namespace TimberbornAttachedStorage
         private void AttachNow()
         {
             var inventory = _stockpile?.Inventory;
-            if (IsAttachedType && _blockObject.IsFinished && inventory != null && inventory.Enabled && Attach(inventory, true)) SyncPriority();
+            if (!IsAttachedType || !_blockObject.IsFinished || inventory == null || !inventory.Enabled || !Attach(inventory, true)) return;
+            SyncPriority();
+            _link.SyncConnection(_targets);
         }
 
         // Finds the buildings it touches (search, else the ones found last) and gives them its room; false when a game update
@@ -410,11 +412,6 @@ namespace TimberbornAttachedStorage
             var picked = _allower != null && _allower.HasAllowedGood ? _allower.AllowedGood : null;
             if (picked != _extendedGood || Emptying != _closed) AttachNow();
             SyncPriority();
-        }
-
-        private void SyncConnection()
-        {
-            if (_link.SyncConnection(_targets)) IsUnconnectedBlockedChanged?.Invoke(this, System.EventArgs.Empty);
         }
 
         /// <summary>
@@ -560,6 +557,7 @@ namespace TimberbornAttachedStorage
         public void DeleteEntity()
         {
             _watch.Clear();
+            _link.StopWatching();
             _gone.Clear();
             _gone.AddRange(_extended.Keys);
             foreach (var target in _gone) Shrink(target);

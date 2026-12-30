@@ -18,7 +18,7 @@ namespace TimberbornAttachedStorage
     /// only the power the grid can't, for a few hours, and recharges only from power nobody else needs. It is not part of the
     /// grid. Main thread only (Tick).
     /// </summary>
-    public sealed class AttachedBattery : TickableComponent, IAwakableComponent, IFinishedStateListener, IDeletableEntity, IPersistentEntity, IUnconnectedBuildingBlocker
+    public sealed class AttachedBattery : TickableComponent, IAwakableComponent, IFinishedStateListener, IDeletableEntity, IPersistentEntity, IPostLoadableEntity, IUnconnectedBuildingBlocker
     {
         private const int SearchEveryTicks = 25;
         private static readonly ComponentKey SaveKey = new ComponentKey("AttachedBattery");
@@ -96,6 +96,12 @@ namespace TimberbornAttachedStorage
         {
             Show();
             EnableComponent();
+        }
+
+        /// <summary>Finds its building as soon as a save is loaded, so it doesn't ask for a path while the game is still paused.</summary>
+        public void PostLoadEntity()
+        {
+            if (_blockObject.IsFinished && BatteryPower.Ready && Host == null) Search();
         }
 
         public void OnExitFinishedState()
