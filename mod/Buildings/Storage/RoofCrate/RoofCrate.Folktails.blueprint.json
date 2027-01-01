@@ -183,5 +183,23 @@
       "Z": 0.3
     },
     "ForceOneFinalAccess": false
+  },
+  "AttachedGoodsLookSpec": {
+    "Slots": [
+      {
+        "Position": {
+          "X": 0.5,
+          "Y": 0.12,
+          "Z": 0.52
+        },
+        "Size": {
+          "X": 0.84,
+          "Y": 0.0,
+          "Z": 0.84
+        },
+        "Levels": 2,
+        "Turned": false
+      }
+    ]
   }
 }

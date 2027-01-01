@@ -62,6 +62,7 @@ namespace TimberbornAttachedStorage
         private HostLink _link;
         private object _fillDriver;
         private int _drawnStock = -1;
+        private string _drawnGood;
         private Emptiable _emptiable;
         private GoodSupplier _supplier;
         private bool _closed; // what is in _extended was attached while emptying: capacity only, no room for goods
@@ -101,7 +102,6 @@ namespace TimberbornAttachedStorage
         private bool _scanned;
         private int _checks;
         private bool _dirty = true;
-        private bool _touchesWrongSide;
         private readonly NeighbourWatch _watch;
         private static int _stagger;
         private bool _reported;
@@ -182,9 +182,6 @@ namespace TimberbornAttachedStorage
 
         /// <summary>"Supply goods to other warehouses" is on. It finds only the storage's own, empty inventory, so the window says so.</summary>
         public bool Supplying => _supplier != null && _supplier.IsSupplying;
-
-        /// <summary>Attached to nothing because its flat back is against no building, only another side.</summary>
-        public bool WrongSide { get; private set; }
 
         /// <summary>Switches mode: room is taken back from the building now and given again at once for the new mode.</summary>
         public void SetOutput(bool output)
@@ -305,11 +302,9 @@ namespace TimberbornAttachedStorage
             {
                 AttachedStorageRules.TouchingInputs(_blockService, _blockObject, _targets, _output, _watch.Found);
                 _watch.Update();
-                _touchesWrongSide = AttachedStorageRules.TouchesWithWrongSide(_blockService, _blockObject);
             }
             SyncSelection(inventory);
             UpdateExtensions();
-            WrongSide = _touchesWrongSide && !AttachedToAny();
             return true;
         }
 
@@ -422,9 +417,13 @@ namespace TimberbornAttachedStorage
         {
             if (_stockpile?.Inventory == null) return;
             var shown = ShownStock;
-            if (!always && shown == _drawnStock) return;
+            // The game knows the good only of storage it draws itself; the mod's racks, crates and tanks go by the picked one.
+            var good = FillLook.GoodOf(_fillDriver ?? (_fillDriver = FillLook.DriverOf(this))) ?? _extendedGood;
+            if (!always && shown == _drawnStock && good == _drawnGood) return;
             _drawnStock = shown;
-            FillLook.Draw(_fillDriver ?? (_fillDriver = FillLook.DriverOf(this)), shown);
+            _drawnGood = good;
+            FillLook.Draw(_fillDriver, shown);
+            GetComponent<AttachedGoodsLook>()?.Draw(good, shown, Capacity);
         }
 
         private void OnHostStockChanged(object sender, InventoryChangedEventArgs e)

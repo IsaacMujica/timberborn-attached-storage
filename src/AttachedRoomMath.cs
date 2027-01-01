@@ -4,6 +4,14 @@ namespace TimberbornAttachedStorage
 {
     public static class AttachedRoomMath
     {
+        /// <summary>Goods drawn out of <paramref name="steps"/> pieces: anything in stock shows at least one, only a full storage all.</summary>
+        public static int Shown(int amount, int capacity, int steps)
+        {
+            if (amount <= 0 || capacity <= 0) return 0;
+            if (amount >= capacity) return steps;
+            return Math.Max(1, (int)((long)amount * steps / capacity));
+        }
+
         /// Allowed amount with attached room: a good the recipe doesn't allow (0) stays 0, and the result stays
         /// between the recipe amount and the storable amount (so another mod that already added the room, like
         /// some kitchen mods, isn't counted twice).

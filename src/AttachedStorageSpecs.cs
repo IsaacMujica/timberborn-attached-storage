@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Timberborn.BlueprintSystem;
+using UnityEngine;
 
 namespace System.Runtime.CompilerServices
 {
@@ -41,6 +42,26 @@ namespace TimberbornAttachedStorage
         /// <summary>Turns by PointerDegrees from full to empty.</summary>
         [Serialize] public string PointerPart { get; init; }
         [Serialize] public float PointerDegrees { get; init; }
+    }
+
+    /// <summary>
+    /// Where the storage shows the goods it holds, as the base game's storages do, see <see cref="AttachedGoodsLook"/>.
+    /// </summary>
+    public sealed record AttachedGoodsLookSpec : ComponentSpec
+    {
+        [Serialize] public ImmutableArray<AttachedGoodsSlot> Slots { get; init; }
+    }
+
+    public sealed record AttachedGoodsSlot
+    {
+        /// <summary>Middle of the bottom, in the model's own space.</summary>
+        [Serialize] public Vector3 Position { get; init; }
+        /// <summary>Boxes and piles: X is their scale, Y the height of a full heap of dirt. Liquid: width, height when full, depth.</summary>
+        [Serialize] public Vector3 Size { get; init; }
+        /// <summary>Layers of boxes, logs, planks or metal when full.</summary>
+        [Serialize] public int Levels { get; init; }
+        /// <summary>Logs lie front to back instead of side to side.</summary>
+        [Serialize] public bool Turned { get; init; }
     }
 
     /// <summary>

@@ -49,5 +49,7 @@ if (args.Length > 0)
     }
     else Console.WriteLine("not run: emptying and sharing (needs the mod DLL and 0Harmony.dll)");
 }
+Check(AttachedRoomMath.Shown(0, 60, 45) == 0 && AttachedRoomMath.Shown(1, 270, 45) == 1 && AttachedRoomMath.Shown(30, 60, 45) == 22
+    && AttachedRoomMath.Shown(59, 60, 45) == 44 && AttachedRoomMath.Shown(70, 60, 45) == 45, "goods drawn: none when empty, some when not, all only when full");
 Console.WriteLine(fails == 0 ? "all passed" : fails + " failed");
 return fails == 0 ? 0 : 1;

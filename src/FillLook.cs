@@ -13,6 +13,7 @@ namespace TimberbornAttachedStorage
     {
         private static Type _driver;
         private static FieldInfo _current;
+        private static FieldInfo _good;
         private static MethodInfo _update;
 
         /// <summary>Also right after the game draws the storage's own stock: a good was picked, or its own stock changed.</summary>
@@ -20,14 +21,16 @@ namespace TimberbornAttachedStorage
         {
             var driver = AccessTools.TypeByName("Timberborn.StockpileVisualization.StockpileVisualizers");
             var current = driver == null ? null : AccessTools.Field(driver, "_currentVisualizer");
+            var good = driver == null ? null : AccessTools.Field(driver, "_currentGoodId");
             var update = current == null ? null : AccessTools.Method(current.FieldType, "UpdateAmount", new[] { typeof(int) });
             var picked = driver == null ? null : AccessTools.Method(driver, "SetCurrentVisualizer");
             var changed = driver == null ? null : AccessTools.Method(driver, "OnInventoryChanged");
-            if (update == null || picked == null || changed == null) throw new MissingMemberException("StockpileVisualizers");
+            if (update == null || good == null || picked == null || changed == null) throw new MissingMemberException("StockpileVisualizers");
             var postfix = new HarmonyMethod(typeof(FillLook), nameof(Postfix));
             harmony.Patch(picked, postfix: postfix);
             harmony.Patch(changed, postfix: postfix);
             _current = current;
+            _good = good;
             _update = update;
             _driver = driver;
         }
@@ -42,6 +45,9 @@ namespace TimberbornAttachedStorage
             }
             return null;
         }
+
+        /// <summary>The good the game shows in the storage: the picked one, or the old one until that is gone. Null: none yet.</summary>
+        public static string GoodOf(object driver) => driver == null ? null : (string)_good.GetValue(driver);
 
         public static void Draw(object driver, int amount)
         {

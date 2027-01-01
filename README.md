@@ -14,6 +14,7 @@ More Attached Storage is a Timberborn mod with storage that adds room only to th
 - Adds a small emergency battery for each faction: the Drop Weight (Folktails) and the Spring Drum (Iron Teeth). It stands against one powered building and keeps only that building running for a few hours when the power fails. It refills from spare power and never feeds the grid.
 - Base game tanks, warehouses and piles can attach too.
 - Storage can hold what a building takes or what it makes.
+- Racks, crate stores and tanks show the goods they really hold and how full they are.
 - The building's window shows how much each attached storage holds.
 - A storage that touches several buildings shares its room between them.
 
@@ -36,7 +37,7 @@ More Attached Storage is a Timberborn mod with storage that adds room only to th
 
 ### Attaching
 
-- The mod's own storages can only be placed touching a building that takes a good they hold. On a side they need a wall, and only their flat back, the side opposite the entrance, attaches to it. Under a building they need one with no part below ground, so not a pump or a pool. A storage that is already there keeps working. On top they need a roof.
+- The mod's own storages can only be placed touching a building that takes a good they hold. On a side they need a wall, and any of their sides can touch it. The emergency battery connects by its back. Under a building they need one with no part below ground, so not a pump or a pool. A storage that is already there keeps working. On top they need a roof.
 - Haulers don't use their own entrance. They fill them through the building's entrance, and they count as connected when the building is.
 - They have their own group in the toolbar. With Better Toolbar installed they stay in the base game Storage group, where Better Toolbar sorts them.
 - Base game storage attaches when **Attach to touching building** is ticked in its window, or when its entrance faces the building. It can still be unticked. It adds room for one good: the one picked in the storage, or the only one that both can hold. While the building doesn't use that good, it stays normal storage. While attached it counts as connected through the building, follows the building's **Prioritized by haulers** choice, and its model shows the goods the building holds in its added room.
@@ -149,7 +150,7 @@ Post in the Discussions tab of the [Workshop page](https://steamcommunity.com/sh
 
 ## About
 
-- Version described: 0.5.0.5. The version history is in the Workshop page's Change Notes.
+- Version described: 0.5.0.8. The version history is in the Workshop page's Change Notes.
 - Made with the help of AI: AI tools were used to write, test and document this mod.
 - Licence: [MIT](LICENSE). You may reuse and change this code if you keep the copyright notice. It covers this repository only, not the game or other mods.
 - This is a fan-made mod. It is not made or endorsed by Mechanistry.

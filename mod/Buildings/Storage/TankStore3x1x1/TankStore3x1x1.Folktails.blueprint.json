@@ -197,5 +197,51 @@
       "Z": 0.3
     },
     "ForceOneFinalAccess": false
+  },
+  "AttachedGoodsLookSpec": {
+    "Slots": [
+      {
+        "Position": {
+          "X": 0.7418,
+          "Y": 0.3,
+          "Z": 0.12
+        },
+        "Size": {
+          "X": 0.07,
+          "Y": 0.36,
+          "Z": 0.03
+        },
+        "Levels": 0,
+        "Turned": false
+      },
+      {
+        "Position": {
+          "X": 1.7418,
+          "Y": 0.3,
+          "Z": 0.12
+        },
+        "Size": {
+          "X": 0.07,
+          "Y": 0.36,
+          "Z": 0.03
+        },
+        "Levels": 0,
+        "Turned": false
+      },
+      {
+        "Position": {
+          "X": 2.7418,
+          "Y": 0.3,
+          "Z": 0.12
+        },
+        "Size": {
+          "X": 0.07,
+          "Y": 0.36,
+          "Z": 0.03
+        },
+        "Levels": 0,
+        "Turned": false
+      }
+    ]
   }
 }

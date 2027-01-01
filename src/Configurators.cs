@@ -1,4 +1,5 @@
 using Bindito.Core;
+using Timberborn.Rendering;
 using Timberborn.BlockSystem;
 using Timberborn.EntityPanelSystem;
 using Timberborn.Stockpiles;
@@ -20,6 +21,7 @@ namespace TimberbornAttachedStorage
             Bind<AttachedSupplyNeighbourhood>().AsSingleton();
             Bind<AttachedSupplyFragment>().AsSingleton();
             Bind<AttachedBattery>().AsTransient();
+            Bind<AttachedGoodsLook>().AsTransient();
             Bind<AttachedBatteryFragment>().AsSingleton();
             MultiBind<IBlockObjectValidator>().To<AttachedStorageValidator>().AsSingleton();
             MultiBind<TemplateModule>().ToProvider<TemplateModuleProvider>().AsSingleton();
@@ -34,6 +36,9 @@ namespace TimberbornAttachedStorage
                 builder.AddDecorator<Stockpile, AttachedStorage>();
                 builder.AddDecorator<Stockpile, AttachedSupply>();
                 builder.AddDecorator<AttachedBatterySpec, AttachedBattery>();
+                builder.AddDecorator<AttachedGoodsLookSpec, AttachedGoodsLook>();
+            // The game adds it only to storage it draws goods in itself.
+            builder.AddDecorator<AttachedGoodsLookSpec, EntityMaterials>();
                 return builder.Build();
             }
         }

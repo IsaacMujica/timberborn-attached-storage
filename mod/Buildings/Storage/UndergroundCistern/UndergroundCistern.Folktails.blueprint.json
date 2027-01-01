@@ -232,5 +232,23 @@
   },
   "UndergroundDepthDescriberSpec": {
     "Depth": 2
+  },
+  "AttachedGoodsLookSpec": {
+    "Slots": [
+      {
+        "Position": {
+          "X": 0.5,
+          "Y": -0.95,
+          "Z": 0.5
+        },
+        "Size": {
+          "X": 0.9,
+          "Y": 0.83,
+          "Z": 0.9
+        },
+        "Levels": 0,
+        "Turned": false
+      }
+    ]
   }
 }

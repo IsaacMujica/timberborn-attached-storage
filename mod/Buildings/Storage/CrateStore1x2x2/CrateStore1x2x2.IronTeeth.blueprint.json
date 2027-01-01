@@ -204,5 +204,65 @@
       "Z": 0.3
     },
     "ForceOneFinalAccess": false
+  },
+  "AttachedGoodsLookSpec": {
+    "Slots": [
+      {
+        "Position": {
+          "X": 0.5,
+          "Y": 0.1,
+          "Z": 0.5
+        },
+        "Size": {
+          "X": 1.06,
+          "Y": 0.0,
+          "Z": 1.06
+        },
+        "Levels": 3,
+        "Turned": false
+      },
+      {
+        "Position": {
+          "X": 0.5,
+          "Y": 0.1,
+          "Z": 1.5
+        },
+        "Size": {
+          "X": 1.06,
+          "Y": 0.0,
+          "Z": 1.06
+        },
+        "Levels": 3,
+        "Turned": false
+      },
+      {
+        "Position": {
+          "X": 0.5,
+          "Y": 1.01,
+          "Z": 0.5
+        },
+        "Size": {
+          "X": 1.06,
+          "Y": 0.0,
+          "Z": 1.06
+        },
+        "Levels": 3,
+        "Turned": false
+      },
+      {
+        "Position": {
+          "X": 0.5,
+          "Y": 1.01,
+          "Z": 1.5
+        },
+        "Size": {
+          "X": 1.06,
+          "Y": 0.0,
+          "Z": 1.06
+        },
+        "Levels": 3,
+        "Turned": false
+      }
+    ]
   }
 }

@@ -82,7 +82,6 @@ namespace TimberbornAttachedStorage
         private string RoomNote(AttachedStorage storage)
         {
             if (storage.Emptying) return _loc.T("AttachedStorage.NoteEmptying");
-            if (storage.WrongSide) return _loc.T("AttachedStorage.WrongSide");
             var waiting = storage.WaitingNote;
             if (waiting != null) return _loc.T(waiting);
             if (storage.NeedsPick) return _loc.T("AttachedStorage.NotePick", storage.Capacity);

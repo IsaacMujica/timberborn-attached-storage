@@ -286,28 +286,10 @@ namespace TimberbornAttachedStorage
         /// under the building only if the building has no underground part; on top only on a roof block (Top occupation);
         /// beside it only against a wall block (Corners occupation).
         /// </summary>
-        public static string Fit(BlockObject storage, BlockObject host) => Fit(storage, host, true);
-
-        /// <summary>
-        /// True when the storage stands against a building's wall with a side that is not its flat back, and fits no other
-        /// building it touches. If it fits one, turning it is no help: it needs another good or the other mode.
-        /// </summary>
-        public static bool TouchesWithWrongSide(IBlockService blockService, BlockObject storage)
-        {
-            var wrong = false;
-            foreach (var other in Neighbours(blockService, storage))
-            {
-                if (!IsHost(other)) continue;
-                if (Fit(storage, other) != null) return false;
-                wrong |= Fit(storage, other, false) == "Side";
-            }
-            return wrong;
-        }
-
-        private static string Fit(BlockObject storage, BlockObject host, bool backOnly)
+        public static string Fit(BlockObject storage, BlockObject host)
         {
             var up = new Vector3Int(0, 0, 1);
-            var back = backOnly ? Back(storage) : null;
+            var back = Back(storage);
             string side = null;
             foreach (var c in storage.PositionedBlocks.GetOccupiedCoordinates())
             {
@@ -316,7 +298,7 @@ namespace TimberbornAttachedStorage
                 if (BlockAt(host, c - up, out var below)) return IsRoof(below) ? "Top" : null;
                 for (var i = 0; i < 4 && side == null; i++)
                 {
-                    if (back.HasValue && Sides[i] != back.Value) continue; // only its flat back touches the wall
+                    if (back.HasValue && Sides[i] != back.Value) continue; // a battery connects by its back only
                     if (BlockAt(host, c + Sides[i], out var wall) && (wall.Occupation & BlockOccupations.Corners) != 0) side = "Side";
                 }
             }
@@ -326,13 +308,12 @@ namespace TimberbornAttachedStorage
         private static readonly HashSet<Vector3Int> BackCells = new HashSet<Vector3Int>(); // reused; main thread only
 
         /// <summary>
-        /// The side opposite the entrance of a built-in storage: its flat back, the only side that goes against a wall.
-        /// Null for other mods' storages (spec Faces decide) and storages without an entrance.
+        /// The side opposite the entrance of an emergency battery, where its cable goes into the building. Null for storages:
+        /// any side of theirs may touch the wall.
         /// </summary>
         private static Vector3Int? Back(BlockObject storage)
         {
-            if (!storage.HasEntrance || (ShortName(storage.GetComponent<TemplateSpec>()?.TemplateName) == null
-                && storage.GetComponent<AttachedBatterySpec>() == null)) return null;
+            if (!storage.HasEntrance || storage.GetComponent<AttachedBatterySpec>() == null) return null;
             // The entrance cell just outside the footprint (the spec's (0,-1)); the side it touches is the front.
             var own = BackCells;
             own.Clear();
